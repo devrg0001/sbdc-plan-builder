@@ -5,6 +5,8 @@ export interface ProgressInput {
   optional: boolean;
   /** Section output; "review" items (Structure) are counselor-scored and excluded from owner completion. */
   output?: string;
+  /** Filled automatically by the export engine (e.g. TOC page numbers); not owner work. */
+  automatic?: boolean;
 }
 
 export interface Progress {
@@ -18,7 +20,7 @@ export interface Progress {
 
 /** Completion counts only required, applicable, owner-facing items. Drafted counts half until confirmed. */
 export function computeProgress(items: ProgressInput[]): Progress {
-  const relevant = items.filter((i) => !i.optional && i.status !== "NOT_APPLICABLE" && i.output !== "review");
+  const relevant = items.filter((i) => !i.optional && i.status !== "NOT_APPLICABLE" && i.output !== "review" && !i.automatic);
   const confirmed = relevant.filter((i) => i.status === "CONFIRMED").length;
   const drafted = relevant.filter((i) => i.status === "DRAFTED").length;
   const missing = relevant.length - confirmed - drafted;

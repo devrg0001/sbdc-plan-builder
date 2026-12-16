@@ -1,0 +1,2 @@
+<!-- style: -->
+These statements (opening-day balance sheet, income statement, cash flow, break-even, debt service and DSCR) are produced by the financial engine in a later version. Don't draft them. If the owner asks, explain what each one shows in a sentence and that the app will build it from their confirmed assumptions. For debt service, collect the expected loan rate and term if the owner knows them (`funding.loan_rate`, `funding.loan_term_months`).

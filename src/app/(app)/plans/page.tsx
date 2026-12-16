@@ -10,9 +10,9 @@ export default async function PlansPage() {
   return (
     <>
       <PageHeader eyebrow="Your work" title="My plans">
-        <span title="Intake wizard arrives in stage 3" className="inline-flex h-10 cursor-not-allowed items-center rounded-lg border border-line px-4 text-sm font-medium text-muted">
+        <Link href="/plans/new" className="inline-flex h-10 items-center rounded-lg bg-ink px-4 text-sm font-medium text-white hover:bg-[#0c182a]">
           Start a new plan
-        </span>
+        </Link>
       </PageHeader>
 
       {plans.length === 0 && (

@@ -14,8 +14,9 @@ Small-business owners build a lender-ready business plan (or an investor profile
 |---|---|---|
 | 1 | Templates read; architecture, data model, screens | ✅ approved |
 | 2 | Scaffold, auth, data model, rubric seed | ✅ done |
-| 3 | Lending interview + drafting | next |
-| 4–10 | Uploads, financials, exports, research, investor track, counselor tools, tests | planned |
+| 3 | Lending interview + drafting | ✅ built; live run needs an API key |
+| 4 | Uploads + extraction | next |
+| 5–10 | Financials, exports, research, investor track, counselor tools, tests | planned |
 
 ## Requirements
 
@@ -80,6 +81,8 @@ Any other email you sign in with becomes a new **owner** in the demo center, wit
 | `npm test` | Unit tests (Vitest) |
 | `npm run typecheck` | Generate route types, then run `tsc` |
 | `npm run lint` | ESLint |
+| `NODE_OPTIONS=--conditions=react-server npx tsx scripts/smoke-tools.mts` | Exercise the advisor tools against the DB without the model (`--keep` keeps the test plan) |
+| `NODE_OPTIONS=--conditions=react-server npx tsx scripts/simulate-interview.mts --turns 24 --keep` | Run a simulated owner (Harbor Light fact sheet) through the real advisor; checks that confirmed figures came from the owner, then prints the drafts. Uses the API |
 
 ## Project layout
 
@@ -106,4 +109,4 @@ docs/PLAN.md           approved plan
 
 ## Environment variables
 
-See [.env.example](.env.example). Secrets stay server-side. `ANTHROPIC_API_KEY` is first needed in stage 3, and only by server code. In production, set `EMAIL_SERVER` (an SMTP URL); without it, sign-in fails closed.
+See [.env.example](.env.example). Secrets stay server-side. The AI interview needs Anthropic credentials, used only by server code: set `ANTHROPIC_API_KEY` in `.env` (create a key at console.anthropic.com), then restart `npm run dev`. Without them the workspace still opens, with the interview disabled. In production, set `EMAIL_SERVER` (an SMTP URL); without it, sign-in fails closed.

@@ -10,6 +10,7 @@ describe("computeProgress", () => {
       { status: "MISSING", optional: true },
       { status: "NOT_APPLICABLE", optional: false },
       { status: "MISSING", optional: false, output: "review" },
+      { status: "MISSING", optional: false, automatic: true },
     ]);
     expect(p).toEqual({ total: 2, confirmed: 1, drafted: 0, missing: 1, percent: 50 });
   });

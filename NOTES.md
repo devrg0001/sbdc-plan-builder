@@ -4,6 +4,20 @@ Newest first within each section. Dates are absolute.
 
 ## Decisions
 
+### 2026-12-16 (Stage 3)
+- **Advisor loop:** a hand-written streaming tool loop (`src/lib/advisor/engine.ts`) rather than the SDK tool runner. Every assistant message and tool result has to be persisted verbatim (thinking included) between HTTP requests, tool calls write to the DB inside the plan's scope, and the UI needs typed activity events. Model `claude-opus-5-5`, adaptive thinking, effort `medium`, prompt caching, at most 10 tool rounds per turn, one turn in flight per plan.
+- **Server-side fallbacks are on** (`fallbacks: "default"`). If the primary model declines a request, the API retries on its fallback model, and we store the reply as usual.
+- **Plan state goes to the model as a note, not as history.** Before each turn the server appends a `<plan_state>` system note: section, item statuses, facts (masked), people and the section guide. The DB is the source of truth, and the chat log is append-only.
+- **Drafts never contain literal figures.** Advisor drafts reference facts as `{{fact:key}}` tokens. The server rejects any advisor draft that has a $ amount, a percentage, a phone number, a sq ft figure or an unknown token. Unconfirmed facts render as `[CONFIRM: ...]` chips. An item is confirmed only when its section is approved, its required facts are confirmed and no tokens are left unresolved.
+- **Prompt/tool deploys don't break existing chats.** On Opus 5.5 a stored thinking block is only valid with the exact system prompt, tools and earlier messages it was produced under. This came up in the demo: editing `system.md` made the next turn fail ("bound to a different conversation"). Each assistant turn now stores a binding hash (model + system prompt + tools). On replay, thinking is removed from every turn up to the last one with a different hash: removal from the front of the history is allowed, and the stored rows are never edited. The request also sets `prefix_mismatch_behavior: "drop_block"` (beta `thinking-binding-controls-2026-08-01`) as a safety net, and logs any drops.
+- **A failed turn can't poison the chat.** A state note with no advisor reply after it (the turn errored) is skipped on replay, by the same rule every time. Owners see a plain error message that stays visible until they send again; API details go to the server log.
+- **Proposed facts never overwrite confirmed ones.** Only the owner can confirm, change or reject a fact.
+- **Chat is owner-only.** Counselors and admins see the workspace read-only (and the view is audited).
+- **SSNs/EINs are masked** before any owner text is stored or sent to the model (`src/lib/redact.ts`).
+- **NAICS suggestions** from the intake form send only the one-line industry description (structured output). They are suggestions; validating them against the Census NAICS list comes in stage 7.
+- **Export-only rubric items** (all `satisfiedBy` = EXPORT, e.g. cover page, table of contents) are produced by the exporter and don't count toward progress.
+- **Investor intake is disabled** until stage 8.
+
 ### 2026-12-16 (Stage 2)
 - **Stack:** Next.js 16.5 (App Router, TypeScript), Postgres + Prisma 7.10, Auth.js v5 (beta.32: the App Router line; v4 is legacy). Job queue (pg-boss) arrives with the first background job in stage 4.
 - **Auth:** magic-link email plus optional Google (enabled only when `AUTH_GOOGLE_*` is set). Sessions are database sessions (revocable, 8-hour max). Roles are stored on `User` in our DB, one role per user. Self-registered users join `DEFAULT_ORG_SLUG` as **OWNER**; only an admin can promote someone to counselor or admin, and admins can't change their own role.
@@ -32,7 +46,9 @@ The owner stressed that the generated deck must look **far more polished and pro
 ## Deferred / known gaps
 - **Postgres row-level security:** PLAN.md calls for RLS as a backstop to the DAL. It isn't implemented yet, because it needs per-request `SET LOCAL` of the user's org and role inside a transaction, which affects how every query is issued. Planned alongside stage 4 (documents) and before any real data. Until then, isolation rests on the DAL alone, with unit tests on the scope rules.
 - **File storage/encryption:** `FILE_ENCRYPTION_KEY` is reserved; the storage interface (local AES-GCM in dev, S3 + KMS in prod, signed URLs) lands in stage 4.
-- **Intake wizard / "Start a new plan":** stage 3 (the button is shown disabled).
+- **Long chats:** the history and state notes grow without bound. Add context compaction (or clearing old state notes) before real use.
+- **Financial engine:** drafts never contain totals; projections, break-even and DSCR come in stage 5. In the simulated run, the advisor did sanity-check arithmetic in chat (loan + cash vs listed uses, a $76,600 unexplained gap). It was correct, and the prompt asks for it. In stage 5, give the advisor an engine-backed calculation tool so those checks come from code too.
+- **Simulated run (2026-12-16):** 24 turns, 8 sections drafted and approved, 67 facts confirmed, invention check passed (no confirmed figure the owner didn't say). Fixed afterwards: doubled units ("9 years years"); the prompt now requires one figure per fact.
 - **Data deletion and retention job:** the schema supports cascades and `Organization.retentionDays`; the jobs and UI come later.
 - **Rate limiting on magic-link requests:** add before deployment.
 

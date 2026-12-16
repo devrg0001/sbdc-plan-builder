@@ -1,0 +1,173 @@
+"use client";
+
+import { useMemo, useState, useTransition } from "react";
+import type { WsFact, WsSection } from "./types";
+import type { FactLite } from "@/lib/facts";
+import { formatFactValue } from "@/lib/facts";
+import { DraftView } from "./draft-view";
+import { approve, saveOwnerDraft, answer, confirm, reject } from "@/app/(workspace)/plans/[planId]/actions";
+import { Button, StatusDot, cx } from "@/components/ui";
+
+export function SectionPanel({ planId, section, facts, readOnly }: { planId: string; section: WsSection; facts: WsFact[]; readOnly: boolean }) {
+  const factMap = useMemo(() => new Map<string, FactLite>(facts.map((f) => [f.key, f])), [facts]);
+  const open = facts.filter((f) => f.status === "NEEDED" || f.status === "PROPOSED");
+  const [tab, setTab] = useState<"draft" | "input">("draft");
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex shrink-0 gap-1 border-b border-line px-4 pt-3">
+        {([["draft", "Draft"], ["input", "Needs your input"]] as const).map(([k, l]) => (
+          <button key={k} onClick={() => setTab(k)} className={cx("-mb-px border-b-2 px-3 pb-2.5 text-sm font-medium", tab === k ? "border-ink text-ink" : "border-transparent text-muted hover:text-ink")}>
+            {l}
+            {k === "input" && open.length > 0 && <span className="ml-1.5 rounded-full bg-warn-soft px-1.5 py-0.5 text-[11px] text-warn">{open.length}</span>}
+          </button>
+        ))}
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {tab === "draft" ? <DraftTab key={section.key} planId={planId} section={section} facts={factMap} readOnly={readOnly} /> : <InputTab planId={planId} facts={open} readOnly={readOnly} />}
+      </div>
+    </div>
+  );
+}
+
+function DraftTab({ planId, section, facts, readOnly }: { planId: string; section: WsSection; facts: Map<string, FactLite>; readOnly: boolean }) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(section.markdown ?? "");
+  const [msg, setMsg] = useState<{ tone: "ok" | "warn"; lines: string[] } | null>(null);
+  const [pending, start] = useTransition();
+  const required = section.items.filter((i) => !i.optional && !i.automatic);
+
+  return (
+    <div className="px-6 py-5">
+      <div className="mb-4 flex items-start justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold tracking-tight">{section.title}</h2>
+          <p className="text-xs text-muted">
+            {section.approved ? "Approved by you" : section.markdown ? `Draft${section.draftSource === "owner" ? " · edited by you" : ""}` : "No draft yet"}
+          </p>
+        </div>
+        {!readOnly && section.markdown && !editing && (
+          <div className="flex shrink-0 gap-2">
+            <Button variant="secondary" className="h-8 px-3 text-xs" onClick={() => { setText(section.markdown ?? ""); setEditing(true); setMsg(null); }}>Edit</Button>
+            <Button className="h-8 px-3 text-xs" disabled={pending || section.approved} onClick={() => start(async () => {
+              const r = await approve(planId, section.key);
+              if (r.error) setMsg({ tone: "warn", lines: [r.error] });
+              else setMsg(r.pending.length ? { tone: "warn", lines: [`${r.confirmed.length} item(s) confirmed.`, ...r.pending.map((p) => `“${p.item}”: ${p.reason}`)] } : { tone: "ok", lines: [`Approved. ${r.confirmed.length} rubric item(s) confirmed.`] });
+            })}>
+              {section.approved ? "Approved" : "Approve section"}
+            </Button>
+          </div>
+        )}
+      </div>
+
+      {msg && (
+        <div className={cx("mb-4 rounded-lg px-3 py-2 text-sm", msg.tone === "ok" ? "bg-ok-soft text-ok" : "bg-warn-soft text-warn")}>
+          {msg.lines.map((l, i) => <p key={i}>{l}</p>)}
+        </div>
+      )}
+
+      {editing ? (
+        <div>
+          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={16}
+            className="w-full rounded-lg border border-line bg-surface p-3 font-mono text-[13px] leading-6 outline-none focus:border-ink focus:ring-2 focus:ring-ink/10" />
+          <p className="mt-1.5 text-xs text-muted">Items like <code className="font-mono">{"{{fact:lease.monthly_rent}}"}</code> are your confirmed details; keep them so the plan updates if a figure changes.</p>
+          <div className="mt-3 flex justify-end gap-2">
+            <Button variant="ghost" className="h-8 px-3 text-xs" onClick={() => setEditing(false)}>Cancel</Button>
+            <Button className="h-8 px-3 text-xs" disabled={pending} onClick={() => start(async () => {
+              const r = await saveOwnerDraft(planId, section.key, text);
+              if (r.error) setMsg({ tone: "warn", lines: [r.error] });
+              else { setEditing(false); setMsg({ tone: "ok", lines: ["Saved. Approve the section when you're happy with it."] }); }
+            })}>Save changes</Button>
+          </div>
+        </div>
+      ) : section.markdown ? (
+        <article className="rounded-xl border border-line bg-surface px-6 py-5 shadow-[0_1px_0_rgba(19,35,58,0.04)]">
+          <DraftView markdown={section.markdown} facts={facts} />
+        </article>
+      ) : (
+        <div className="rounded-xl border border-dashed border-line px-6 py-10 text-center text-sm text-muted">
+          The advisor will draft this section once it has what it needs. You&apos;ll be able to edit it here.
+        </div>
+      )}
+
+      {section.markdown && (
+        <p className="mt-2 flex flex-wrap gap-3 text-[11px] text-muted">
+          <span><span className="rounded bg-ok-soft/70 px-1">green</span> from your answers</span>
+          <span><span className="rounded bg-accent-soft px-1">amber</span> suggested, needs your OK</span>
+          <span><span className="rounded bg-warn-soft px-1 text-warn">[CONFIRM]</span> still needed</span>
+        </p>
+      )}
+
+      <h3 className="mb-2 mt-7 text-xs font-medium uppercase tracking-[0.12em] text-muted">Rubric checklist · {required.filter((i) => i.status === "CONFIRMED").length}/{required.length} confirmed</h3>
+      <ul className="space-y-1.5">
+        {section.items.map((it) => (
+          <li key={it.key} className="flex items-start gap-2.5 text-sm">
+            <span className="mt-1.5"><StatusDot status={it.status} /></span>
+            <span className={cx("leading-6", it.status === "MISSING" ? "text-ink-soft" : "text-ink")}>
+              {it.text}
+              {it.automatic && <span className="ml-1.5 text-xs text-muted">(added automatically at export)</span>}
+              {it.naReason && <span className="block text-xs text-muted">Not applicable: {it.naReason}</span>}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function InputTab({ planId, facts, readOnly }: { planId: string; facts: WsFact[]; readOnly: boolean }) {
+  if (facts.length === 0)
+    return <p className="px-6 py-10 text-center text-sm text-muted">Nothing waiting on you right now. The advisor adds items here when it needs a detail only you can provide.</p>;
+  const proposed = facts.filter((f) => f.status === "PROPOSED");
+  const needed = facts.filter((f) => f.status === "NEEDED");
+  return (
+    <div className="space-y-6 px-6 py-5">
+      {proposed.length > 0 && (
+        <section>
+          <h3 className="mb-2 text-xs font-medium uppercase tracking-[0.12em] text-muted">Suggestions to confirm</h3>
+          <div className="space-y-2">{proposed.map((f) => <FactRow key={f.id} planId={planId} fact={f} readOnly={readOnly} />)}</div>
+        </section>
+      )}
+      {needed.length > 0 && (
+        <section>
+          <h3 className="mb-2 text-xs font-medium uppercase tracking-[0.12em] text-muted">Details we still need</h3>
+          <div className="space-y-2">{needed.map((f) => <FactRow key={f.id} planId={planId} fact={f} readOnly={readOnly} />)}</div>
+        </section>
+      )}
+    </div>
+  );
+}
+
+function FactRow({ planId, fact, readOnly }: { planId: string; fact: WsFact; readOnly: boolean }) {
+  const [value, setValue] = useState(fact.status === "PROPOSED" ? String(fact.value ?? "") : "");
+  const [editing, setEditing] = useState(fact.status === "NEEDED");
+  const [err, setErr] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const save = () => start(async () => { const r = await answer(planId, fact.id, value); if (r.error) setErr(r.error); });
+
+  return (
+    <div className="rounded-lg border border-line bg-surface p-3">
+      <p className="text-sm font-medium first-letter:uppercase">{fact.label}{fact.unit && fact.unit !== "USD" ? <span className="font-normal text-muted"> ({fact.unit})</span> : null}</p>
+      {fact.prompt && <p className="mt-0.5 text-sm text-ink-soft">{fact.prompt}</p>}
+      {fact.status === "PROPOSED" && !editing && (
+        <p className="mt-1.5 rounded bg-accent-soft px-2 py-1 text-sm">{formatFactValue(fact)}</p>
+      )}
+      {!readOnly && (editing ? (
+        <div className="mt-2 flex gap-2">
+          <input value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => e.key === "Enter" && save()}
+            placeholder={fact.example ? `e.g. ${fact.example}` : "Your answer"}
+            className="h-9 min-w-0 flex-1 rounded-md border border-line px-2.5 text-sm outline-none focus:border-ink" />
+          <Button className="h-9 px-3 text-xs" disabled={pending || !value.trim()} onClick={save}>Save</Button>
+        </div>
+      ) : (
+        <div className="mt-2 flex gap-2">
+          <Button className="h-8 px-3 text-xs" disabled={pending} onClick={() => start(() => confirm(planId, fact.id))}>Looks right</Button>
+          <Button variant="secondary" className="h-8 px-3 text-xs" onClick={() => setEditing(true)}>Change</Button>
+          <Button variant="ghost" className="h-8 px-3 text-xs" disabled={pending} onClick={() => start(() => reject(planId, fact.id))}>Not right</Button>
+        </div>
+      ))}
+      {fact.status === "NEEDED" && fact.example && !editing && <p className="mt-1 text-xs text-muted">e.g. {fact.example}</p>}
+      {err && <p className="mt-1 text-xs text-warn">{err}</p>}
+    </div>
+  );
+}

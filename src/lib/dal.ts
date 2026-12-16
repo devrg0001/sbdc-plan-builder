@@ -87,3 +87,27 @@ export async function recentAudit(user: SessionUser, take = 50) {
 export async function getOrg(user: SessionUser) {
   return prisma.organization.findUniqueOrThrow({ where: { id: user.orgId } });
 }
+
+/** Owners who are members of the plan's business may change it. Counselors/admins are read-only here. */
+export async function requirePlanWrite(planId: string) {
+  const user = await getSessionUser();
+  if (user.role !== "OWNER") forbidden();
+  const plan = await prisma.plan.findFirst({ where: { id: planId, ...planScope(user) }, select: { id: true } });
+  if (!plan) notFound();
+  return user;
+}
+
+export async function getWorkspace(user: SessionUser, planId: string) {
+  const plan = await prisma.plan.findFirst({
+    where: { id: planId, ...planScope(user) },
+    include: {
+      business: true,
+      sections: { include: { section: { include: { items: { orderBy: { order: "asc" } } } } }, orderBy: { section: { order: "asc" } } },
+      items: true,
+      facts: { orderBy: { createdAt: "asc" } },
+      people: { orderBy: { createdAt: "asc" } },
+    },
+  });
+  if (!plan) notFound();
+  return plan;
+}
