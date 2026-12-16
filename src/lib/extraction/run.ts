@@ -5,7 +5,7 @@ import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { prisma } from "@/lib/db";
 import { blobStore } from "@/lib/storage";
 import { read } from "@/lib/advisor/prompts";
-import { ADVISOR_MODEL } from "@/lib/advisor/engine";
+import { ADVISOR_MODEL } from "@/lib/advisor/model";
 import { saveExtraction } from "./save";
 import { Classification, DOC_TYPES, isDocType, SCHEMAS, type DocType, type ExtractionData } from "./doc-types";
 

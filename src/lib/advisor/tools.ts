@@ -2,6 +2,7 @@ import "server-only";
 import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { upsertFacts, savePeople, saveDraft, setCurrentSection, markNotApplicable, DraftRejected } from "@/lib/plan-service";
+import { financialSummary } from "@/lib/finance/summary";
 
 /**
  * Tools the advisor uses to change plan state. All arithmetic, validation and persistence
@@ -131,6 +132,13 @@ export const TOOL_DEFS: ToolDef[] = [
       properties: { section_key: str, item_key: str, reason: str },
     },
   },
+  {
+    name: "check_financials",
+    description:
+      "Run the app's financial engine on the plan's current figures and get sources vs uses, loan payments, 3-year revenue, net income, ending cash, DSCR, break-even, sanity checks, and which inputs are still missing. Use it whenever you'd otherwise do arithmetic about the business's money (totals, gaps, coverage, break-even); quote its figures instead of calculating. It changes nothing.",
+    strict: true,
+    input_schema: { type: "object", additionalProperties: false, required: [], properties: {} },
+  },
 ];
 
 const S = {
@@ -203,6 +211,10 @@ export async function runTool(planId: string, name: string, input: unknown): Pro
         const m = S.mark_not_applicable.parse(input);
         await markNotApplicable(planId, m.section_key, m.item_key, m.reason);
         return { content: `${m.section_key}.${m.item_key} marked not applicable.`, isError: false, activity: "Marked an item not applicable" };
+      }
+      case "check_financials": {
+        const r = await financialSummary(planId);
+        return { content: JSON.stringify(r), isError: false, activity: "Checked the numbers with the financial model" };
       }
       default:
         return { content: `Unknown tool ${name}`, isError: true };

@@ -36,7 +36,7 @@ export async function requireRole(...roles: Role[]) {
 const planListInclude = {
   business: { select: { id: true, name: true, stage: true, city: true, state: true, members: { select: { user: { select: { name: true, email: true } } } } } },
   items: { select: { status: true, item: { select: { optional: true, origin: true, section: { select: { output: true } } } } } },
-  facts: { where: { status: "NEEDED" as const }, select: { id: true } },
+  facts: { where: { status: "NEEDED" as const, NOT: { key: { startsWith: "model." } } }, select: { id: true } },
 } satisfies Prisma.PlanInclude;
 
 export async function listPlans(user: SessionUser) {
@@ -54,7 +54,7 @@ export async function getPlan(user: SessionUser, planId: string) {
         orderBy: { section: { order: "asc" } },
       },
       items: true,
-      facts: { where: { status: "NEEDED" } },
+      facts: { where: { status: "NEEDED", NOT: { key: { startsWith: "model." } } } },
     },
   }));
   if (!plan) notFound(); // same response whether it doesn't exist or isn't yours

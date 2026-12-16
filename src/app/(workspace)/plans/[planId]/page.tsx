@@ -1,5 +1,6 @@
 import { getSessionUser, getWorkspace, audit } from "@/lib/dal";
 import { listDocuments } from "@/lib/documents";
+import { prisma } from "@/lib/db";
 import { withTenant } from "@/lib/db";
 import { transcript, advisorConfigured } from "@/lib/advisor/engine";
 import { Workspace } from "@/components/workspace/workspace";
@@ -12,7 +13,10 @@ export default async function PlanWorkspacePage({ params }: PageProps<"/plans/[p
   const plan = await getWorkspace(user, planId);
   if (user.role !== "OWNER") await audit(user, "plan.view", "plan", plan.id);
 
-  const [docs, chat] = await withTenant(user.orgId, () => Promise.all([listDocuments(user, plan.id), transcript(plan.id)]));
+  const [docs, chat, model] = await withTenant(user.orgId, () =>
+    Promise.all([listDocuments(user, plan.id), transcript(plan.id), prisma.financialModel.findFirst({ where: { planId: plan.id }, orderBy: { version: "desc" }, select: { approvedAt: true } })]),
+  );
+  const modelNeeded = plan.facts.filter((f) => f.key.startsWith("model.") && f.status === "NEEDED").length;
   const status = new Map(plan.items.map((i) => [i.itemId, i]));
   const props: WorkspaceProps = {
     planId: plan.id,
@@ -40,11 +44,13 @@ export default async function PlanWorkspacePage({ params }: PageProps<"/plans/[p
         })),
       };
     }),
-    facts: plan.facts.map((f) => ({ id: f.id, key: f.key, label: f.label, value: f.value, unit: f.unit, status: f.status, prompt: f.prompt, example: f.example })),
+    // Financial-model inputs are filled in on the Financials page, so they're left out here.
+    facts: plan.facts.filter((f) => !f.key.startsWith("model.")).map((f) => ({ id: f.id, key: f.key, label: f.label, value: f.value, unit: f.unit, status: f.status, prompt: f.prompt, example: f.example })),
     people: plan.people.map((p) => ({ kind: p.kind, confirmed: p.confirmed })),
     transcript: chat,
     readOnly: user.role !== "OWNER",
     advisorReady: advisorConfigured(),
+    financials: { started: Boolean(model), needed: modelNeeded, approved: Boolean(model?.approvedAt) },
     documents: {
       total: docs.length,
       toReview: docs.filter((d) => d.status === "NEEDS_REVIEW").length,

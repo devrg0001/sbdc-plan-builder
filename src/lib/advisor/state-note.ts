@@ -56,11 +56,17 @@ export function buildStateNote(state: PlanState): string {
   lines.push("Known facts (key = value [status]):");
   if (!known.length) lines.push("(none yet)");
   for (const f of known) lines.push(`${f.key} = ${formatFactValue(f) || JSON.stringify(f.value)} [${f.status.toLowerCase()}${f.source === "DOCUMENT" ? ", from an uploaded document" : ""}]`);
-  const needed = state.facts.filter((f) => f.status === "NEEDED");
+  // Financial-model inputs (model.*) are collected on the Financials page, not in chat.
+  const needed = state.facts.filter((f) => f.status === "NEEDED" && !f.key.startsWith("model."));
   if (needed.length) {
     lines.push("");
     lines.push("Waiting on the owner (needed):");
     for (const f of needed) lines.push(`${f.key} — ${f.label}`);
+  }
+  const modelNeeded = state.facts.filter((f) => f.status === "NEEDED" && f.key.startsWith("model.")).length;
+  if (modelNeeded) {
+    lines.push("");
+    lines.push(`Financial model: ${modelNeeded} input(s) still blank on the Financials page. Call check_financials for figures and what's missing.`);
   }
   if (state.people.length) {
     lines.push("");

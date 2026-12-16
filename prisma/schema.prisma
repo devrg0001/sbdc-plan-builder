@@ -553,6 +553,10 @@ model FinancialModel {
   /// Cached engine outputs (recomputed deterministically from assumptions).
   outputs     Json?
   checks      Json?
+  /// Set when the owner approves this version (no missing inputs, defaults accepted).
+  approvedAt   DateTime?
+  approvedById String?
+  createdById  String?
   createdAt   DateTime @default(now())
 
   plan Plan @relation(fields: [planId], references: [id], onDelete: Cascade)

@@ -16,8 +16,9 @@ Small-business owners build a lender-ready business plan (or an investor profile
 | 2 | Scaffold, auth, data model, rubric seed | ✅ done |
 | 3 | Lending interview + drafting | ✅ done |
 | 4 | Uploads, extraction, review screen; encrypted storage; Postgres RLS | ✅ done |
-| 5 | Financial model + XLSX export | next |
-| 6–10 | Financials, exports, research, investor track, counselor tools, tests | planned |
+| 5 | Financial model, Financials page, live-formula XLSX export | ✅ done |
+| 6 | DOCX/PDF plan export | next |
+| 7–10 | Research, investor track, counselor tools, tests | planned |
 
 ## Requirements
 
@@ -116,6 +117,8 @@ src/
     storage/           envelope-encrypted blob store (local now, S3 later)
     signed-url.ts      5-minute signed document links
     jobs.ts            Postgres job queue (SKIP LOCKED)
+    finance/           pure financial engine, spec (fact bindings), XLSX writer, formula evaluator
+    financials.ts      load / save / approve the model, workbook download (audited)
   worker/              background worker
   prompts/             lending interview and extraction prompts (markdown)
   app/

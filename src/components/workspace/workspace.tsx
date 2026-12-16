@@ -40,6 +40,20 @@ export function Workspace(p: WorkspaceProps) {
               )}
             </span>
           </Link>
+          <Link href={`/plans/${p.planId}/financials`} className="mt-2 flex items-center justify-between rounded-lg border border-line bg-paper/50 px-2.5 py-2 text-sm hover:bg-paper">
+            <span className="font-medium">Financials</span>
+            <span className="text-xs text-muted">
+              {!p.financials.started ? (
+                "Start"
+              ) : p.financials.needed > 0 ? (
+                <span className="font-medium text-warn">{p.financials.needed} needed</span>
+              ) : p.financials.approved ? (
+                <span className="font-medium text-ok">Approved</span>
+              ) : (
+                "Ready to approve"
+              )}
+            </span>
+          </Link>
         </div>
         <nav className="min-h-0 flex-1 overflow-y-auto p-2">
           {owned.map((s, i) => {

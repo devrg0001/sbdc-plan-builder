@@ -9,7 +9,8 @@ import { systemPrompt } from "./prompts";
 import { buildStateNote } from "./state-note";
 import { TOOL_DEFS, runTool } from "./tools";
 
-export const ADVISOR_MODEL = "claude-opus-5-5";
+import { ADVISOR_MODEL } from "./model";
+export { ADVISOR_MODEL };
 const MAX_TOOL_ROUNDS = 10;
 
 export type AdvisorEvent =

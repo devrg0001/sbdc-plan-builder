@@ -52,4 +52,5 @@ export interface WorkspaceProps {
   readOnly: boolean;
   advisorReady: boolean;
   documents: { total: number; toReview: number; processing: number };
+  financials: { started: boolean; needed: number; approved: boolean };
 }
