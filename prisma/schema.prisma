@@ -144,6 +144,11 @@ model Business {
   postalCode  String?
   county      String?
   legalForm   LegalForm      @default(UNDECIDED)
+  /// Optional logo for the plan cover and deck (encrypted blob; PNG or JPEG).
+  logoKey     String?
+  logoMime    String?
+  /// Accent color taken from the logo (hex, no #), used by the deck and document headings.
+  accentColor String?
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
 

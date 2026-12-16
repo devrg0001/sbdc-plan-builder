@@ -7,6 +7,8 @@ import { blobStore } from "@/lib/storage";
 import { read } from "@/lib/advisor/prompts";
 import { ADVISOR_MODEL } from "@/lib/advisor/model";
 import { saveExtraction } from "./save";
+import { isTextual } from "./files";
+import { documentText } from "./convert";
 import { Classification, DOC_TYPES, isDocType, SCHEMAS, type DocType, type ExtractionData } from "./doc-types";
 
 /** An error the worker should not retry; `message` is shown to the owner. */
@@ -22,7 +24,9 @@ export function extractionPromptVersion(docType: DocType) {
   return createHash("sha256").update(prompt("common")).update(prompt(docType)).update(ADVISOR_MODEL).digest("hex").slice(0, 12);
 }
 
-function fileBlock(bytes: Buffer, mime: string): Anthropic.ContentBlockParam {
+async function fileBlock(bytes: Buffer, mime: string, title: string): Promise<Anthropic.ContentBlockParam> {
+  // Word, Excel and CSV go as plain text converted in code (identifiers already masked).
+  if (isTextual(mime)) return { type: "document", source: { type: "text", media_type: "text/plain", data: await documentText(bytes, mime) }, title };
   const data = bytes.toString("base64");
   if (mime === "application/pdf") return { type: "document", source: { type: "base64", media_type: "application/pdf", data } };
   return { type: "image", source: { type: "base64", media_type: mime as "image/png" | "image/jpeg" | "image/webp", data } };
@@ -51,7 +55,7 @@ async function extract(block: Anthropic.ContentBlockParam, docType: DocType, pag
     messages: [
       {
         role: "user",
-        content: [block, { type: "text", text: `Extract this document.${pageCount ? ` It has ${pageCount} page${pageCount === 1 ? "" : "s"}.` : ""}` }],
+        content: [block, { type: "text", text: `Extract this document.${pageCount ? ` It has ${pageCount} page${pageCount === 1 ? "" : "s"}.` : " It was converted from a Word, Excel or CSV file, so it has no pages: set every page to null."}` }],
       },
     ],
   });
@@ -66,7 +70,7 @@ export async function extractDocument(documentId: string) {
   if (!doc) return; // deleted while queued
   try {
     const bytes = await blobStore().get(doc.storageKey);
-    const block = fileBlock(bytes, doc.mimeType);
+    const block = await fileBlock(bytes, doc.mimeType, doc.filename);
     const docType = isDocType(doc.declaredType) ? doc.declaredType : await classify(block);
     if (!(DOC_TYPES as readonly string[]).includes(docType)) throw new Error(`Bad doc type ${docType}`);
     const data = await extract(block, docType, doc.pageCount);

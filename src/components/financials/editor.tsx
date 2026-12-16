@@ -166,6 +166,8 @@ export function FinancialsEditor(props: { planId: string; owner: boolean; versio
               <Row label="Month sales reach full volume" k={spec.inputs.rampMonths} field={field}>{N(spec.inputs.rampMonths, { unit: "month" })}</Row>
               <Row label="Sales growth in year 2" k={spec.inputs.growthY2Pct} field={field}>{N(spec.inputs.growthY2Pct, { unit: "%" })}</Row>
               <Row label="Sales growth in year 3" k={spec.inputs.growthY3Pct} field={field}>{N(spec.inputs.growthY3Pct, { unit: "%" })}</Row>
+              {spec.years === 5 && spec.inputs.growthY4Pct && <Row label="Sales growth in year 4" k={spec.inputs.growthY4Pct} field={field}>{N(spec.inputs.growthY4Pct, { unit: "%" })}</Row>}
+              {spec.years === 5 && spec.inputs.growthY5Pct && <Row label="Sales growth in year 5" k={spec.inputs.growthY5Pct} field={field}>{N(spec.inputs.growthY5Pct, { unit: "%" })}</Row>}
             </Grid>
           </Section>
 
@@ -286,8 +288,8 @@ function Summary({ out, missing, proposed, approvedAt, dirty, planId, version }:
       )}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
         <Tile label="Total project cost" value={usd(out.sourcesUses.totalUses)} note={Math.abs(out.sourcesUses.difference) < 0.5 ? "Sources = uses ✓" : `${usd(Math.abs(out.sourcesUses.difference))} ${out.sourcesUses.difference > 0 ? "unassigned" : "short"}`} warn={Math.abs(out.sourcesUses.difference) >= 0.5} />
-        <Tile label="Year 1 revenue" value={usd(y1.revenue)} note={`Year 3: ${usd(out.annual[2].revenue)}`} />
-        <Tile label="Year 1 net income" value={usd(y1.netIncome)} note={`Year 3: ${usd(out.annual[2].netIncome)}`} warn={y1.netIncome < 0} />
+        <Tile label="Year 1 revenue" value={usd(y1.revenue)} note={`Year ${out.annual.length}: ${usd(out.annual[out.annual.length - 1].revenue)}`} />
+        <Tile label="Year 1 net income" value={usd(y1.netIncome)} note={`Year ${out.annual.length}: ${usd(out.annual[out.annual.length - 1].netIncome)}`} warn={y1.netIncome < 0} />
         <Tile label="Lowest cash" value={usd(out.stats.lowestCash)} note={`Month ${out.stats.lowestCashMonth}`} warn={out.stats.lowestCash < 0} />
         <Tile label="DSCR, year 1" value={ratio(out.dscr[0])} note="Lenders often want ≥ 1.25×" warn={out.dscr[0] !== null && out.dscr[0] < 1.25} />
         <Tile label="Break-even sales" value={out.breakEven.revenueMonthly === null ? "—" : usd(out.breakEven.revenueMonthly)} note={out.breakEven.revenuePerDay ? `per month · ${usd(out.breakEven.revenuePerDay)}/day` : "per month"} />
@@ -522,10 +524,10 @@ function Statements({ out, year, setYear, labels }: { out: Outputs; year: number
       </div>
 
       <Card className="px-5 py-5">
-        <h2 className="text-base font-semibold">Three-year summary</h2>
+        <h2 className="text-base font-semibold">{out.annual.length === 5 ? "Five" : "Three"}-year summary</h2>
         <div className="mt-3 overflow-x-auto">
           <table className="w-full min-w-[560px] text-sm tabular-nums">
-            <thead><tr className="text-xs text-muted"><th /><th className="px-3 py-1 text-right font-medium">Year 1</th><th className="px-3 py-1 text-right font-medium">Year 2</th><th className="px-3 py-1 text-right font-medium">Year 3</th></tr></thead>
+            <thead><tr className="text-xs text-muted"><th />{out.annual.map((a) => <th key={a.year} className="px-3 py-1 text-right font-medium">Year {a.year}</th>)}</tr></thead>
             <tbody>
               {([
                 ["Revenue", "revenue"], ["Gross profit", "grossProfit"], ["Wages and payroll taxes", null], ["Operating expenses", "expenses"], ["Depreciation", "depreciation"], ["Interest", "interest"], ["Net income", "netIncome"], ["Owner draws", "ownerDraws"], ["Loan principal", "principal"], ["Ending cash", "endingCash"],
@@ -566,7 +568,7 @@ function Statements({ out, year, setYear, labels }: { out: Outputs; year: number
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-base font-semibold">Monthly income and cash flow</h2>
           <div className="flex rounded-lg border border-line p-0.5 text-sm">
-            {[1, 2, 3].map((yr) => (
+            {out.annual.map(({ year: yr }) => (
               <button key={yr} onClick={() => setYear(yr)} className={cx("rounded-md px-3 py-1", year === yr ? "bg-ink text-white" : "text-ink-soft hover:text-ink")}>Year {yr}</button>
             ))}
           </div>

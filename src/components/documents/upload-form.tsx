@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button, Card, cx } from "@/components/ui";
 import { DOC_TYPES, DOC_TYPE_LABEL } from "@/lib/extraction/doc-types";
 
-const ACCEPT = "application/pdf,image/png,image/jpeg,image/webp";
+const ACCEPT = "application/pdf,image/png,image/jpeg,image/webp,.docx,.xlsx,.csv,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv";
 
 export function UploadForm({ planId }: { planId: string }) {
   const router = useRouter();
@@ -70,7 +70,7 @@ export function UploadForm({ planId }: { planId: string }) {
           </Button>
           <input ref={input} type="file" accept={ACCEPT} multiple className="hidden" onChange={(e) => e.target.files && void upload(e.target.files)} />
         </div>
-        <p className="mt-3 text-xs text-muted">PDF or photo (PNG, JPEG, WebP), up to 25 MB and 100 pages each.</p>
+        <p className="mt-3 text-xs text-muted">PDF, photo (PNG, JPEG, WebP), Word (.docx), Excel (.xlsx) or CSV, up to 25 MB each (PDFs up to 100 pages). QuickBooks reports can be exported to Excel, CSV or PDF.</p>
       </div>
       {messages.length > 0 && (
         <ul className="mt-3 space-y-1 text-sm">

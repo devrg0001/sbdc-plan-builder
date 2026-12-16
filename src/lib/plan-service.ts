@@ -3,6 +3,8 @@ import { prisma } from "@/lib/db";
 import { Prisma } from "@/generated/prisma/client";
 import type { PersonKind, FactSource } from "@/generated/prisma/enums";
 import { checkDraft, confirmedKeys, FACT_KEY_RE, tokensIn, type FactLite } from "@/lib/facts";
+import { derivedTermFacts, INVESTOR_KEYS, investorTerms } from "@/lib/finance/investor";
+import type { FactLite as SpecFact } from "@/lib/finance/spec";
 
 /**
  * Plan-state mutations shared by the advisor's tools and the owner's UI actions.
@@ -34,7 +36,43 @@ export async function loadPlanState(planId: string) {
 export type PlanState = Awaited<ReturnType<typeof loadPlanState>>;
 
 async function touch(planId: string, data: Prisma.PlanUpdateInput = {}) {
-  await prisma.plan.update({ where: { id: planId }, data: { lastActivityAt: new Date(), ...data } });
+  const plan = await prisma.plan.update({ where: { id: planId }, data: { lastActivityAt: new Date(), ...data }, select: { track: true } });
+  if (plan.track === "INVESTOR") await syncInvestorTerms(planId);
+}
+
+/**
+ * Keep the derived side of an investor deal (post-money, and equity % or pre-money) in step with
+ * what the owner stated. Derived facts are CONFIRMED only when every input is confirmed.
+ */
+export async function syncInvestorTerms(planId: string) {
+  const rows = await prisma.fact.findMany({ where: { planId, key: { startsWith: "funding." } }, select: { key: true, label: true, value: true, unit: true, status: true, source: true } });
+  const facts = new Map(rows.map((f) => [f.key, f as SpecFact]));
+  const t = investorTerms(facts);
+  const inputsConfirmed = [INVESTOR_KEYS.raise, INVESTOR_KEYS.preMoney, INVESTOR_KEYS.equityPct]
+    .map((k) => facts.get(k))
+    .filter((f) => f && f.source !== "DERIVED")
+    .every((f) => f!.status === "CONFIRMED");
+  const want = derivedTermFacts(t);
+  for (const d of want) {
+    const cur = facts.get(d.key);
+    if (cur && cur.source !== "DERIVED" && cur.status !== "NEEDED") continue; // never overwrite what the owner stated
+    const status = inputsConfirmed ? "CONFIRMED" : "PROPOSED";
+    if (cur && cur.source === "DERIVED" && cur.status === status && Number(cur.value) === d.value) continue;
+    await prisma.fact.upsert({
+      where: { planId_key: { planId, key: d.key } },
+      create: { planId, key: d.key, label: d.label, value: d.value, unit: d.unit, status, source: "DERIVED", prompt: d.note },
+      update: { label: d.label, value: d.value, unit: d.unit, status, source: "DERIVED", prompt: d.note },
+    });
+  }
+  // A derived figure whose inputs went away (or now conflict) goes back to "needed".
+  const wantKeys = new Set(want.map((d) => d.key));
+  for (const k of [INVESTOR_KEYS.postMoney, INVESTOR_KEYS.equityPct, INVESTOR_KEYS.preMoney]) {
+    const cur = facts.get(k);
+    if (cur?.source === "DERIVED" && cur.status !== "NEEDED" && !wantKeys.has(k)) {
+      await prisma.fact.update({ where: { planId_key: { planId, key: k } }, data: { status: "NEEDED", value: Prisma.DbNull } });
+    }
+  }
+  return t;
 }
 
 // ───────────── Facts ─────────────
@@ -50,6 +88,8 @@ export interface FactInput {
   source?: FactSource;
   /** Page of an uploaded document the value was read from (source DOCUMENT). */
   documentPageId?: string | null;
+  /** Source a researched value came from (source RESEARCH). */
+  citationId?: string | null;
 }
 
 export async function upsertFacts(planId: string, inputs: FactInput[], actorId?: string) {
@@ -86,6 +126,7 @@ export async function upsertFacts(planId: string, inputs: FactInput[], actorId?:
       status,
       source: f.source ?? "OWNER",
       documentPageId: f.documentPageId ?? null,
+      citationId: f.citationId ?? null,
       confirmedAt: status === "CONFIRMED" ? new Date() : null,
       confirmedById: status === "CONFIRMED" ? (actorId ?? null) : null,
     } as const;
@@ -170,11 +211,13 @@ export async function saveDraft(planId: string, sectionKey: string, markdown: st
   if (ps.section.output === "review") throw new DraftRejected(`"${ps.section.title}" is scored by the counselor and has no draft.`);
 
   const known = new Set(state.facts.map((f) => f.key));
-  const check = checkDraft(markdown, known);
+  const cites = new Set((await prisma.citation.findMany({ where: { planId }, select: { id: true } })).map((c) => c.id));
+  const check = checkDraft(markdown, known, cites);
   if (source === "advisor") {
     const problems: string[] = [];
     if (check.unknownTokens.length) problems.push(`These tokens reference facts that don't exist yet: ${check.unknownTokens.join(", ")}. Create them with record_facts or request_owner_input first.`);
     if (check.literalFigures.length) problems.push(`These figures are typed into the prose: ${check.literalFigures.join(", ")}. Record each as a fact and use its {{fact:key}} token instead.`);
+    if (check.unknownCites.length) problems.push(`These {{cite:…}} markers don't match a stored source: ${check.unknownCites.join(", ")}. Only cite IDs returned by research_web or market_data.`);
     if (check.placeholders.length) problems.push(`Don't type [CONFIRM: …] yourself; create the fact with request_owner_input and use its token.`);
     if (problems.length) throw new DraftRejected(problems.join(" "));
   }

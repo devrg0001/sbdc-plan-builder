@@ -6,7 +6,7 @@ import { prisma } from "@/lib/db";
  * Minimal job queue on Postgres. The web app enqueues; the worker process (npm run worker)
  * claims jobs with FOR UPDATE SKIP LOCKED, so several workers can run safely.
  */
-export type JobType = "extract_document";
+export type JobType = "extract_document" | "export" | "purge_retention";
 export const MAX_ATTEMPTS = 3;
 const STALE_MINUTES = 10;
 /**

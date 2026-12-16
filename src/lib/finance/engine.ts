@@ -1,4 +1,4 @@
-import { HORIZON, WEEKS_PER_MONTH, type Assumptions, type AnnualRow, type Check, type LoanSchedule, type Outputs, type Per, type Series } from "./types";
+import { horizonOf, WEEKS_PER_MONTH, type Assumptions, type AnnualRow, type Check, type LoanSchedule, type Outputs, type Per, type Series } from "./types";
 
 /**
  * The financial engine. Pure and deterministic: the same assumptions always give the same
@@ -17,9 +17,8 @@ import { HORIZON, WEEKS_PER_MONTH, type Assumptions, type AnnualRow, type Check,
  * - Income tax, if any, is taken monthly on positive pre-tax income.
  */
 
-const zeros = (): Series => new Array(HORIZON).fill(0);
+const zerosOf = (n: number): Series => new Array(n).fill(0);
 const sum = (s: Series, from = 0, to = s.length) => s.slice(from, to).reduce((a, b) => a + b, 0);
-const add = (...ss: Series[]): Series => zeros().map((_, i) => ss.reduce((a, s) => a + s[i], 0));
 export const yearOf = (monthIndex: number) => Math.floor(monthIndex / 12) + 1; // index 0 → year 1
 
 export function perMonthFactor(per: Per, daysOpenPerMonth: number) {
@@ -33,8 +32,11 @@ export function rampFactor(m: number, rampStartPct: number, rampMonths: number) 
   return Math.min(1, start + ((1 - start) * (m - 1)) / (rampMonths - 1));
 }
 
-export function growthFactor(year: number, g2: number, g3: number) {
-  return year === 1 ? 1 : year === 2 ? 1 + g2 / 100 : (1 + g2 / 100) * (1 + g3 / 100);
+/** Volume multiplier for a year: growth compounds from year 2 (rates[0] = year-2 growth, rates[1] = year 3, …). */
+export function growthFactor(year: number, ...rates: number[]) {
+  let f = 1;
+  for (let y = 2; y <= year; y++) f *= 1 + (rates[y - 2] ?? 0) / 100;
+  return f;
 }
 
 /** Level monthly payment (same as Excel's -PMT(rate/12, n, amount)). */
@@ -44,12 +46,12 @@ export function payment(amount: number, ratePct: number, termMonths: number) {
   return r === 0 ? amount / termMonths : (amount * r) / (1 - Math.pow(1 + r, -termMonths));
 }
 
-export function loanSchedule(l: Assumptions["loans"][number]): LoanSchedule {
+export function loanSchedule(l: Assumptions["loans"][number], months = 36): LoanSchedule {
   const pmt = payment(l.amount, l.ratePct, l.termMonths);
   const r = l.ratePct / 100 / 12;
-  const interest = zeros(), principal = zeros(), balance = zeros();
+  const interest = zerosOf(months), principal = zerosOf(months), balance = zerosOf(months);
   let bal = l.amount;
-  for (let i = 0; i < HORIZON; i++) {
+  for (let i = 0; i < months; i++) {
     if (i < l.termMonths && bal > 0) {
       interest[i] = bal * r;
       principal[i] = pmt - interest[i];
@@ -61,6 +63,10 @@ export function loanSchedule(l: Assumptions["loans"][number]): LoanSchedule {
 }
 
 export function compute(a: Assumptions): Outputs {
+  const months = horizonOf(a);
+  const years = months / 12;
+  const zeros = () => zerosOf(months);
+  const add = (...ss: Series[]): Series => zeros().map((_, i) => ss.reduce((t, s) => t + s[i], 0));
   // Sources & uses
   const sources = [...a.loans.map((l) => ({ label: l.label, amount: l.amount })), ...a.equity.map((e) => ({ label: e.label, amount: e.amount }))];
   const totalSources = sources.reduce((t, s) => t + s.amount, 0);
@@ -77,7 +83,7 @@ export function compute(a: Assumptions): Outputs {
 
   // Monthly projection
   const ramp = zeros().map((_, i) => rampFactor(i + 1, a.rampStartPct, a.rampMonths));
-  const growth = zeros().map((_, i) => growthFactor(yearOf(i), a.growthY2Pct, a.growthY3Pct));
+  const growth = zeros().map((_, i) => growthFactor(yearOf(i), a.growthY2Pct, a.growthY3Pct, a.growthY4Pct ?? 0, a.growthY5Pct ?? 0));
   const revenueByStream: Record<string, Series> = {};
   const cogsByStream: Series[] = [];
   for (const s of a.streams) {
@@ -113,7 +119,7 @@ export function compute(a: Assumptions): Outputs {
       .reduce((t, u) => t + (i + 1 <= u.lifeYears * 12 ? u.amount / (u.lifeYears * 12) : 0), 0),
   );
 
-  const loans = a.loans.map(loanSchedule);
+  const loans = a.loans.map((l) => loanSchedule(l, months));
   const interest = add(...loans.map((l) => l.interest));
   const principal = add(...loans.map((l) => l.principal));
 
@@ -123,12 +129,12 @@ export function compute(a: Assumptions): Outputs {
   const ownerDraws = zeros().map(() => a.ownerDrawsMonthly);
   const netCashFlow = netIncome.map((v, i) => v + depreciation[i] - principal[i] - ownerDraws[i]);
   const beginningCash = zeros(), endingCash = zeros();
-  for (let i = 0; i < HORIZON; i++) {
+  for (let i = 0; i < months; i++) {
     beginningCash[i] = i === 0 ? cash : endingCash[i - 1];
     endingCash[i] = beginningCash[i] + netCashFlow[i];
   }
 
-  const annual: AnnualRow[] = [1, 2, 3].map((year) => {
+  const annual: AnnualRow[] = Array.from({ length: years }, (_, k) => k + 1).map((year) => {
     const f = (year - 1) * 12, t = year * 12;
     const row = {
       year,

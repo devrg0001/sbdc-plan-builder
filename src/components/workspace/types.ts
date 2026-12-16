@@ -51,6 +51,17 @@ export interface WorkspaceProps {
   transcript: WsMessage[];
   readOnly: boolean;
   advisorReady: boolean;
+  review: { openComments: number; status: string };
   documents: { total: number; toReview: number; processing: number };
   financials: { started: boolean; needed: number; approved: boolean };
+  /** Sources in appendix order: drafts' {{cite:ID}} markers print as [n]. */
+  citations: WsCitation[];
+  research: { sources: number; competitorsProposed: number; competitorsConfirmed: number };
+}
+
+export interface WsCitation {
+  id: string;
+  n: number;
+  title: string;
+  url: string;
 }

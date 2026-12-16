@@ -3,7 +3,10 @@ import { randomBytes } from "node:crypto";
 import { PDFDocument } from "pdf-lib";
 import { decryptBlob, encryptBlob, parseMasterKey } from "../storage/crypto";
 import { signDocumentLink, verifyDocumentLink } from "../signed-url";
-import { countPages, sniffMime, UnreadableFile } from "../extraction/files";
+import JSZip from "jszip";
+import ExcelJS from "exceljs";
+import { countPages, CSV_MIME, DOCX_MIME, sniffMime, UnreadableFile, XLSX_MIME } from "../extraction/files";
+import { documentText } from "../extraction/convert";
 import { maskDeep, sameValue, suggestFacts, suggestPerson, validate, type ExtractionData } from "../extraction/doc-types";
 
 const m = (amount: number | null, page: number | null = 1) => ({ amount, page });
@@ -49,12 +52,37 @@ describe("signed document links", () => {
 });
 
 describe("upload checks", () => {
-  it("identifies files by content, not name", () => {
-    expect(sniffMime(Buffer.from("%PDF-1.7\n..."))).toBe("application/pdf");
-    expect(sniffMime(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]))).toBe("image/png");
-    expect(sniffMime(Buffer.from([0xff, 0xd8, 0xff, 0xe0]))).toBe("image/jpeg");
-    expect(sniffMime(Buffer.from("PK\u0003\u0004 word document"))).toBeNull();
-    expect(sniffMime(Buffer.from("<html>"))).toBeNull();
+  it("identifies files by content, not name", async () => {
+    expect(await sniffMime(Buffer.from("%PDF-1.7\n..."))).toBe("application/pdf");
+    expect(await sniffMime(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]))).toBe("image/png");
+    expect(await sniffMime(Buffer.from([0xff, 0xd8, 0xff, 0xe0]))).toBe("image/jpeg");
+    expect(await sniffMime(Buffer.from("PK\u0003\u0004 not really a zip"))).toBeNull();
+    expect(await sniffMime(Buffer.from("<html>"))).toBeNull();
+    expect(await sniffMime(Buffer.from("Account,Total\nSales,1000\nRent,-200\n"))).toBe(CSV_MIME);
+    expect(await sniffMime(Buffer.from("just one line of prose, with a comma"))).toBeNull();
+  });
+  it("reads Word, Excel and CSV files as text, masking identifiers", async () => {
+    const zip = new JSZip();
+    zip.file("word/document.xml", `<w:document><w:body><w:p><w:r><w:t>Harbor &amp; Co lease</w:t></w:r></w:p><w:p><w:r><w:t xml:space="preserve">Tenant EIN 12-3456789</w:t></w:r></w:p><w:tbl><w:tr><w:tc><w:p><w:r><w:t>Rent</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>$3,350</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>`);
+    const docx = await zip.generateAsync({ type: "nodebuffer" });
+    expect(await sniffMime(docx)).toBe(DOCX_MIME);
+    const dt = await documentText(docx, DOCX_MIME);
+    expect(dt).toContain("Harbor & Co lease");
+    expect(dt).toContain("| Rent | $3,350 |");
+    expect(dt).not.toContain("12-3456789");
+
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet("Profit and Loss");
+    ws.addRow(["Harbor Light", null]);
+    ws.addRow(["Total Income", 412000]);
+    ws.addRow(["Net Income", { formula: "B2-300000", result: 112000 }]);
+    const xlsx = Buffer.from(await wb.xlsx.writeBuffer());
+    expect(await sniffMime(xlsx)).toBe(XLSX_MIME);
+    const xt = await documentText(xlsx, XLSX_MIME);
+    expect(xt).toContain("## Sheet: Profit and Loss");
+    expect(xt).toContain("Net Income,112000");
+    expect(await countPages(xlsx, XLSX_MIME)).toBeNull();
+    await expect(documentText(Buffer.from("a,b\n"), CSV_MIME)).resolves.toBe("a,b");
   });
   it("counts PDF pages and rejects broken PDFs", async () => {
     const doc = await PDFDocument.create();
@@ -67,7 +95,7 @@ describe("upload checks", () => {
 
 describe("extraction checks", () => {
   const pnl = {
-    document_summary: "", notes: [], form: "schedule_c", business_name: t("Shop"), period_start: t("2025-01-01"), period_end: t("2025-12-31"),
+    document_summary: "", notes: [], form: "schedule_c", prepared_with: "unknown", accounting_basis: "unknown", business_name: t("Shop"), period_start: t("2025-01-01"), period_end: t("2025-12-31"),
     revenue_lines: [{ label: "Gross receipts", amount: 100000, page: 1 }], total_revenue: m(100000), cost_of_goods_sold: m(40000), gross_profit: m(60000),
     expense_lines: [{ label: "Rent", amount: 20000, page: 1 }, { label: "Wages", amount: 25000, page: 1 }], total_expenses: m(45000), net_income: m(15000),
   } as ExtractionData<"income_statement">;
@@ -89,8 +117,19 @@ describe("extraction checks", () => {
     expect(checks.find((c) => c.id === "lines_sum")).toMatchObject({ ok: false });
     expect(checks.find((c) => c.id === "lines_sum")?.message).toContain("$60,500");
   });
+  it("checks a business tax return's gross profit and ordinary income", () => {
+    const r = { document_summary: "", notes: [], form: "1120S", tax_year: t("2025"), business_name: t("Shop Inc"), gross_receipts: m(500000), returns_allowances: m(5000),
+      cost_of_goods_sold: m(195000), gross_profit: m(300000), total_income: m(300000), officer_compensation: m(60000), salaries_wages: m(90000), rent: m(36000),
+      depreciation: m(12000), interest: m(4000), total_deductions: m(240000), ordinary_business_income: m(61000), total_tax: m(null), total_assets_end_of_year: m(180000, 4) } as ExtractionData<"business_tax_return">;
+    const checks = validate("business_tax_return", r, 5);
+    expect(checks.find((c) => c.id === "gross_profit")?.ok).toBe(true);
+    expect(checks.find((c) => c.id === "ordinary_income")).toMatchObject({ ok: false });
+    const s = suggestFacts("business_tax_return", r);
+    expect(s.find((x) => x.key === "history.y2025.revenue")).toMatchObject({ value: "495000", label: expect.stringContaining("Form 1120-S") });
+    expect(s.find((x) => x.key === "history.y2025.total_assets")?.page).toBe(4);
+  });
   it("checks that a balance sheet balances", () => {
-    const b = { document_summary: "", notes: [], as_of: t("2025-12-31"), asset_lines: [], total_assets: m(100), liability_lines: [], total_liabilities: m(60), equity_lines: [], total_equity: m(30) } as ExtractionData<"balance_sheet">;
+    const b = { document_summary: "", notes: [], prepared_with: "quickbooks", as_of: t("2025-12-31"), asset_lines: [], total_assets: m(100), liability_lines: [], total_liabilities: m(60), equity_lines: [], total_equity: m(30) } as ExtractionData<"balance_sheet">;
     expect(validate("balance_sheet", b, 1).find((c) => c.id === "balances")?.ok).toBe(false);
   });
 });
@@ -106,7 +145,7 @@ describe("mapping to plan facts", () => {
     expect(s.some((x) => x.key === "lease.ti_allowance")).toBe(false); // not printed → not suggested
   });
   it("keys history by year and lets quotes choose their target", () => {
-    expect(suggestFacts("income_statement", { document_summary: "", notes: [], form: "schedule_c", business_name: t(null), period_start: t(null), period_end: t("2025-12-31"),
+    expect(suggestFacts("income_statement", { document_summary: "", notes: [], form: "schedule_c", prepared_with: "unknown", accounting_basis: "unknown", business_name: t(null), period_start: t(null), period_end: t("2025-12-31"),
       revenue_lines: [], total_revenue: m(1), cost_of_goods_sold: m(null), gross_profit: m(null), expense_lines: [], total_expenses: m(null), net_income: m(null) } as ExtractionData<"income_statement">)[0].key).toBe("history.y2025.revenue");
     const q = suggestFacts("quote", { document_summary: "", notes: [], vendor: t("Diedrich"), quote_date: t(null), valid_until: t(null), purpose: t("Coffee roaster"), lines: [], subtotal: m(null), tax: m(null), total: m(38000) } as ExtractionData<"quote">);
     expect(q[0]).toMatchObject({ key: "funding.coffee_roaster_cost", chooseKey: true, value: "38000" });

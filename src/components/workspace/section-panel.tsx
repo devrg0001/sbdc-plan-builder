@@ -1,14 +1,14 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import type { WsFact, WsSection } from "./types";
+import type { WsCitation, WsFact, WsSection } from "./types";
 import type { FactLite } from "@/lib/facts";
 import { formatFactValue } from "@/lib/facts";
 import { DraftView } from "./draft-view";
 import { approve, saveOwnerDraft, answer, confirm, reject } from "@/app/(workspace)/plans/[planId]/actions";
 import { Button, StatusDot, cx } from "@/components/ui";
 
-export function SectionPanel({ planId, section, facts, readOnly }: { planId: string; section: WsSection; facts: WsFact[]; readOnly: boolean }) {
+export function SectionPanel({ planId, section, facts, citations, readOnly }: { planId: string; section: WsSection; facts: WsFact[]; citations: WsCitation[]; readOnly: boolean }) {
   const factMap = useMemo(() => new Map<string, FactLite>(facts.map((f) => [f.key, f])), [facts]);
   const open = facts.filter((f) => f.status === "NEEDED" || f.status === "PROPOSED");
   const [tab, setTab] = useState<"draft" | "input">("draft");
@@ -24,13 +24,13 @@ export function SectionPanel({ planId, section, facts, readOnly }: { planId: str
         ))}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {tab === "draft" ? <DraftTab key={section.key} planId={planId} section={section} facts={factMap} readOnly={readOnly} /> : <InputTab planId={planId} facts={open} readOnly={readOnly} />}
+        {tab === "draft" ? <DraftTab key={section.key} planId={planId} section={section} facts={factMap} citations={citations} readOnly={readOnly} /> : <InputTab planId={planId} facts={open} readOnly={readOnly} />}
       </div>
     </div>
   );
 }
 
-function DraftTab({ planId, section, facts, readOnly }: { planId: string; section: WsSection; facts: Map<string, FactLite>; readOnly: boolean }) {
+function DraftTab({ planId, section, facts, citations, readOnly }: { planId: string; section: WsSection; facts: Map<string, FactLite>; citations: WsCitation[]; readOnly: boolean }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(section.markdown ?? "");
   const [msg, setMsg] = useState<{ tone: "ok" | "warn"; lines: string[] } | null>(null);
@@ -82,7 +82,7 @@ function DraftTab({ planId, section, facts, readOnly }: { planId: string; sectio
         </div>
       ) : section.markdown ? (
         <article className="rounded-xl border border-line bg-surface px-6 py-5 shadow-[0_1px_0_rgba(19,35,58,0.04)]">
-          <DraftView markdown={section.markdown} facts={facts} />
+          <DraftView markdown={section.markdown} facts={facts} citations={citations} />
         </article>
       ) : (
         <div className="rounded-xl border border-dashed border-line px-6 py-10 text-center text-sm text-muted">

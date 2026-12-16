@@ -1,18 +1,68 @@
 import { requireRole, listOrgUsers, recentAudit, getOrg } from "@/lib/dal";
 import { Card, PageHeader, Badge } from "@/components/ui";
-import { changeRole } from "./actions";
+import { withTenant } from "@/lib/db";
+import { listAssignments } from "@/lib/review";
+import { RetentionForm } from "@/components/admin/retention-form";
+import { changeRole, toggleAssignment } from "./actions";
 
 export default async function AdminPage() {
   const admin = await requireRole("ADMIN");
   const [org, users, log] = await Promise.all([getOrg(admin), listOrgUsers(admin), recentAudit(admin, 25)]);
+  const { businesses, counselors } = await withTenant(admin.orgId, () => listAssignments(admin));
 
   return (
     <>
-      <PageHeader eyebrow="Administration" title={org.name}>
-        <div className="text-sm text-muted">
-          Data retention: <span className="font-medium text-ink">{org.retentionDays ? `${org.retentionDays} days after inactivity` : "until deleted"}</span>
-        </div>
-      </PageHeader>
+      <PageHeader eyebrow="Administration" title={org.name} />
+
+      <h2 className="mb-3 text-sm font-semibold">Data retention</h2>
+      <Card className="mb-10 p-5">
+        <p className="mb-3 text-sm text-ink-soft">A nightly job permanently deletes a client&apos;s business, plans, documents and exports once they have had no activity for this long. Owners can delete their own data at any time from their plans page.</p>
+        <RetentionForm days={org.retentionDays} />
+      </Card>
+
+      <h2 className="mb-3 text-sm font-semibold">Counselor assignments</h2>
+      <Card className="mb-10 overflow-x-auto">
+        {counselors.length === 0 ? (
+          <p className="px-5 py-8 text-center text-sm text-muted">No counselors yet. Give someone the Counselor role below first.</p>
+        ) : (
+          <table className="w-full text-sm">
+            <thead className="border-b border-line bg-paper/60 text-left text-xs uppercase tracking-wider text-muted">
+              <tr>
+                <th className="px-5 py-3 font-medium">Client</th>
+                {counselors.map((c) => <th key={c.id} className="px-3 py-3 text-center font-medium normal-case tracking-normal">{c.name ?? c.email}{c.role === "ADMIN" && <span className="block text-[10px] uppercase text-muted">admin</span>}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {businesses.length === 0 && <tr><td colSpan={counselors.length + 1} className="px-5 py-8 text-center text-muted">No clients yet.</td></tr>}
+              {businesses.map((b) => {
+                const assigned = new Set(b.counselors.map((x) => x.counselorId));
+                const owner = b.members[0]?.user;
+                return (
+                  <tr key={b.id} className="border-b border-line last:border-0">
+                    <td className="px-5 py-3"><span className="font-medium">{b.name}</span><span className="block text-xs text-muted">{owner?.name ?? owner?.email ?? "—"}</span></td>
+                    {counselors.map((c) => {
+                      const on = assigned.has(c.id);
+                      return (
+                        <td key={c.id} className="px-3 py-3 text-center">
+                          <form action={toggleAssignment}>
+                            <input type="hidden" name="businessId" value={b.id} />
+                            <input type="hidden" name="counselorId" value={c.id} />
+                            <input type="hidden" name="assigned" value={on ? "0" : "1"} />
+                            <button aria-label={`${on ? "Unassign" : "Assign"} ${c.name ?? c.email} ${on ? "from" : "to"} ${b.name}`} aria-pressed={on}
+                              className={on ? "h-7 rounded-md bg-ink px-3 text-xs font-medium text-white" : "h-7 rounded-md border border-line px-3 text-xs text-muted hover:bg-paper"}>
+                              {on ? "Assigned" : "Assign"}
+                            </button>
+                          </form>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </Card>
 
       <h2 className="mb-3 text-sm font-semibold">Users</h2>
       <Card className="mb-10 overflow-hidden">

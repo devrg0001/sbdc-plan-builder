@@ -3,6 +3,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import { claim, finish, MAX_ATTEMPTS, type ClaimedJob } from "@/lib/jobs";
 import { extractDocument, markFailed, PermanentFailure } from "@/lib/extraction/run";
 import { adminPrisma, withTenant } from "@/lib/db";
+import { ExportFailed, markExportFailed, runExport } from "@/lib/export/run";
+import { purgeRetention, schedulePurges } from "@/lib/deletion";
 
 const IDLE_MS = 2000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -11,19 +13,23 @@ async function handle(job: ClaimedJob) {
   switch (job.type) {
     case "extract_document":
       return extractDocument(String(job.payload.documentId));
+    case "export":
+      return runExport(String(job.payload.exportId));
+    case "purge_retention":
+      return purgeRetention(job.orgId).then(() => undefined);
     default:
       throw new PermanentFailure(`Unknown job type ${job.type}`);
   }
 }
 
 function ownerMessage(e: unknown) {
-  if (e instanceof PermanentFailure) return e.message;
+  if (e instanceof PermanentFailure || e instanceof ExportFailed) return e.message;
   if (e instanceof Anthropic.AuthenticationError) return "The document reader isn't configured on this server. Ask an administrator.";
   return "Processing failed after several tries. Use Retry in a few minutes.";
 }
 
 function retryable(e: unknown) {
-  if (e instanceof PermanentFailure || e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) return false;
+  if (e instanceof PermanentFailure || e instanceof ExportFailed || e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) return false;
   return true; // rate limits, overload, 5xx, network: try again with backoff
 }
 
@@ -38,7 +44,14 @@ export async function runWorker(opts: { once?: boolean; log?: (s: string) => voi
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
   log("started");
+  let lastSchedule = 0;
   while (!stopping) {
+    // Retention purges: checked hourly, queued at most once a day per organization.
+    if (Date.now() - lastSchedule > 3_600_000) {
+      lastSchedule = Date.now();
+      const n = await schedulePurges(adminPrisma).catch((e) => (log(`purge scheduling failed: ${e instanceof Error ? e.message : e}`), 0));
+      if (n) log(`queued ${n} retention purge job(s)`);
+    }
     const job = await claim(adminPrisma);
     if (!job) {
       if (opts.once) break;
@@ -57,6 +70,10 @@ export async function runWorker(opts: { once?: boolean; log?: (s: string) => voi
       await finish(adminPrisma, job, { message, retryable: retryable(e) });
       if (!again && job.type === "extract_document") {
         await withTenant(job.orgId, () => markFailed(String(job.payload.documentId), ownerMessage(e)));
+      }
+      if (!again && job.type === "export") {
+        const msg = e instanceof ExportFailed ? e.message : "The export failed. Try again in a minute; if it keeps failing, tell your counselor.";
+        await withTenant(job.orgId, () => markExportFailed(String(job.payload.exportId), msg));
       }
     }
   }

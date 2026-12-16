@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import ExcelJS from "exceljs";
-import { compute, payment, rampFactor } from "@/lib/finance/engine";
+import { compute, growthFactor, payment, rampFactor } from "@/lib/finance/engine";
 import { Evaluator, type CellSource, type Value } from "@/lib/finance/formula";
 import { daysOpenFromHours, draftSpec, resolve, type FactLite } from "@/lib/finance/spec";
 import { buildWorkbook, workbookBuffer } from "@/lib/finance/xlsx";
@@ -34,6 +34,33 @@ const base = (): Assumptions => ({
 });
 
 describe("engine", () => {
+  it("balances the Finestkind sample's sources and uses at $260,000", () => {
+    // Sample Business Plan Retail.doc: three loans plus $50,000 from the owners, five uses.
+    const o = compute({
+      ...base(),
+      uses: [
+        { id: "property", label: "Purchase 2456 Main Street property", category: "fixed_asset", amount: 200000, lifeYears: 39 },
+        { id: "equipment", label: "Equipment", category: "fixed_asset", amount: 8000, lifeYears: 7 },
+        { id: "inventory", label: "Inventory", category: "inventory", amount: 3000, lifeYears: 0 },
+        { id: "wc", label: "Working capital", category: "working_capital", amount: 30000, lifeYears: 0 },
+        { id: "reserve", label: "Cash reserve", category: "working_capital", amount: 19000, lifeYears: 0 },
+      ],
+      loans: [
+        { id: "mortgage", label: "Mortgage loan", amount: 150000, ratePct: 7.5, termMonths: 240 },
+        { id: "term", label: "Term loan", amount: 30000, ratePct: 8.5, termMonths: 60 },
+        { id: "loc", label: "Line of credit", amount: 30000, ratePct: 9, termMonths: 36 },
+      ],
+      equity: [{ id: "owners", label: "Investment from owners", amount: 50000 }],
+    });
+    expect(o.sourcesUses.totalSources).toBe(260000);
+    expect(o.sourcesUses.totalUses).toBe(260000);
+    expect(o.sourcesUses.difference).toBe(0);
+    expect(o.opening.cash).toBe(49000); // working capital + cash reserve
+    expect(o.opening.fixedAssets).toBe(208000);
+    expect(o.opening.totalAssets).toBe(260000);
+    expect(o.opening.totalAssets).toBe(o.opening.totalLiabilitiesEquity);
+  });
+
   it("computes a hand-checkable month", () => {
     const o = compute(base());
     expect(o.sourcesUses.totalSources).toBe(30000);
@@ -62,6 +89,21 @@ describe("engine", () => {
     expect(payment(185000, 10.5, 120)).toBeCloseTo(2496.31, 1);
     expect(payment(1000, 0, 10)).toBe(100);
     expect(payment(0, 8, 60)).toBe(0);
+  });
+
+  it("forecasts five years when asked, compounding growth each year", () => {
+    const a = { ...base(), years: 5 as const, growthY4Pct: 20, growthY5Pct: -10 };
+    const o = compute(a);
+    expect(o.monthly.revenue).toHaveLength(60);
+    expect(o.annual.map((r) => r.year)).toEqual([1, 2, 3, 4, 5]);
+    expect(o.dscr).toHaveLength(5);
+    expect(growthFactor(5, 10, 5, 20, -10)).toBeCloseTo(1.1 * 1.05 * 1.2 * 0.9, 12);
+    const y1 = o.annual[0].revenue;
+    expect(o.annual[3].revenue / y1).toBeCloseTo(1.1 * 1.05 * 1.2, 9);
+    expect(o.annual[4].revenue / y1).toBeCloseTo(1.1 * 1.05 * 1.2 * 0.9, 9);
+    // The first three years are identical to the three-year model.
+    const three = compute(base());
+    expect(o.annual.slice(0, 3).map((r) => r.netIncome)).toEqual(three.annual.map((r) => r.netIncome));
   });
 
   it("ramps volume linearly", () => {
@@ -202,7 +244,7 @@ describe("formula evaluator", () => {
 });
 
 describe("xlsx export", () => {
-  const scenario = () => {
+  const scenario = (years: 3 | 5 = 3) => {
     const facts = new Map<string, FactLite>();
     const add = (key: string, value: string, unit: string | null = null, label = key) => facts.set(key, { key, label, value, unit, status: "CONFIRMED", source: "OWNER" });
     add("operations.hours", "Mon–Fri 7–6, Sat–Sun 8–4");
@@ -224,8 +266,9 @@ describe("xlsx export", () => {
     add("operations.ft_count", "2"); add("operations.ft_hours", "40"); add("operations.ft_wage", "17");
     add("operations.pt_count", "2"); add("operations.pt_hours", "18"); add("operations.pt_wage", "15");
     add("market.wholesale_interest", "yes");
-    const { spec, seeds } = draftSpec(facts, { owners: 2 });
+    const { spec, seeds } = draftSpec(facts, { owners: 2, years });
     const owner: Record<string, string> = {
+      "model.growth_y4_pct": "6", "model.growth_y5_pct": "3",
       "model.ramp_start_pct": "55", "model.ramp_months": "7", "model.growth_y2_pct": "8", "model.growth_y3_pct": "4", "model.wage_growth_pct": "3",
       "model.streams.sales.volume": "180", "model.streams.sales.price": "7.4", "model.streams.sales.cogs_pct": "31",
       "model.streams.wholesale.volume": "120", "model.streams.wholesale.price": "13", "model.streams.wholesale.cogs_pct": "45",
@@ -262,8 +305,10 @@ describe("xlsx export", () => {
     expect(out.sourcesUses.difference).toBe(0);
   });
 
-  it("writes formulas that reproduce the engine, cell for cell, after a round trip through the file", async () => {
-    const { spec, resolved, out } = scenario();
+  it.each([3, 5] as const)("writes formulas that reproduce the engine, cell for cell, after a round trip through the file (%i years)", async (years) => {
+    const { spec, resolved, out } = scenario(years);
+    expect(resolved.missing).toEqual([]);
+    expect(out.annual).toHaveLength(years);
     const { cells } = buildWorkbook(spec, resolved, out, { businessName: "Test Café", preparedOn: new Date("2026-12-16") });
     const buf = await workbookBuffer(spec, resolved, out, { businessName: "Test Café", preparedOn: new Date("2026-12-16") });
     const wb = new ExcelJS.Workbook();

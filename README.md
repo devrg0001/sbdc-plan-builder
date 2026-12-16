@@ -17,8 +17,11 @@ Small-business owners build a lender-ready business plan (or an investor profile
 | 3 | Lending interview + drafting | ✅ done |
 | 4 | Uploads, extraction, review screen; encrypted storage; Postgres RLS | ✅ done |
 | 5 | Financial model, Financials page, live-formula XLSX export | ✅ done |
-| 6 | DOCX/PDF plan export | next |
-| 7–10 | Research, investor track, counselor tools, tests | planned |
+| 6 | DOCX/PDF plan export and one-page loan summary | ✅ done |
+| 7 | Research with citations (web, SBA, Census, places) | ✅ done |
+| 8 | Investor track: 5-year model, deal terms, early-stage profile, PowerPoint pitch deck | ✅ done |
+| 9 | Counselor review (comments, rubric scoring, status), admin assignments and retention | ✅ done |
+| 10 | Unit tests and the Finestkind end-to-end run; deletion, retention purge, sign-in rate limits; Word/Excel/CSV/tax-return/QuickBooks uploads | ✅ done |
 
 ## Requirements
 
@@ -65,7 +68,7 @@ npm run dev
 npm run worker
 ```
 
-Without the worker, uploads stay at "Reading…". To try uploads without real documents, `npm run samples` writes five fictional Harbor Light PDFs (a lease, two quotes, a résumé and a P&L) to `samples/`.
+The worker also builds exports and runs the daily retention purge. Without it, uploads stay at "Reading…" and exports stay queued. To try uploads without real documents, `npm run samples` writes five fictional Harbor Light PDFs (a lease, two quotes, a résumé and a P&L) to `samples/`.
 
 Keep dev-server logs out of the project folder: Turbopack watches it, and a log file there makes it reload in a loop.
 
@@ -73,9 +76,21 @@ Open http://localhost:3000 and sign in with one of the seeded demo accounts. No 
 
 | Email | Role | Sees |
 |---|---|---|
-| `owner@demo-sbdc.test` | Owner | Their own plans (demo: *Harbor Light Coffee Roasters*, lending track) |
-| `counselor@demo-sbdc.test` | Counselor | Only clients assigned to them |
-| `admin@demo-sbdc.test` | Admin | Users, roles, retention, audit log, all clients in the center |
+| `owner@demo-sbdc.test` | Owner | Their own plans (demo: *Harbor Light Coffee Roasters*, lending track; after the scripts below, *Fieldnote Labs* and *Finestkind Seafoods*) |
+| `counselor@demo-sbdc.test` | Counselor | Only clients assigned to them; the Review page scores and comments |
+| `admin@demo-sbdc.test` | Admin | Users, roles, counselor assignments, retention, audit log, all clients in the center |
+
+Optional demo data (each is fictional or from the SBDC samples, and safe to re-run):
+
+```bash
+NODE_OPTIONS=--conditions=react-server npx tsx scripts/seed-investor-demo.mts
+```
+
+```bash
+npm run e2e
+```
+
+The first builds *Fieldnote Labs* (investor track: profile and pitch deck). The second builds *Finestkind Seafoods* from the retail sample plan and checks its exports. A new owner plan is unassigned until an admin assigns a counselor on the Admin page.
 
 Any other email you sign in with becomes a new **owner** in the demo center, with no plans.
 
@@ -92,6 +107,9 @@ Any other email you sign in with becomes a new **owner** in the demo center, wit
 | `npm run rls:check` | Proves tenant isolation in the database: the app role can't bypass RLS, every tenant table has RLS forced, and one center can't read or write another's rows |
 | `npm run samples` | Write fictional sample documents to `samples/` |
 | `npm test` | Unit tests (Vitest) |
+| `npm run e2e` | Finestkind end-to-end: builds the sample plan in the dev DB, runs every lending export through the worker's code and checks sources and uses balance at $260,000 everywhere (25 checks; no API key needed) |
+| `npm run smoke:deletion` | Retention purge on a throwaway business: rows and encrypted files are removed (needs a retention period set) |
+| `npm run smoke:upload` | Runs a fictional QuickBooks P&L (.xlsx) through the worker and the API (needs the worker and `ANTHROPIC_API_KEY`) |
 | `npm run typecheck` | Generate route types, then run `tsc` |
 | `npm run lint` | ESLint |
 | `NODE_OPTIONS=--conditions=react-server npx tsx scripts/smoke-tools.mts` | Exercise the advisor tools against the DB without the model (`--keep` keeps the test plan) |
@@ -113,21 +131,29 @@ src/
     progress.ts        rubric completion math (pure, unit-tested)
     advisor/           the interview: tool loop, tools, prompts, plan-state note
     documents.ts       upload, list, review, apply, delete (audited)
-    extraction/        file sniffing, per-type schemas, checks, fact mapping, model calls
+    extraction/        file sniffing, Word/Excel/CSV to text, per-type schemas, checks, fact mapping, model calls
+    research/          cited research: web search (with a personal-identifier guard), SBA, Census, places
+    export/            document model, DOCX/PDF renderers, lending plan and summary, investor profile, deck/ (layouts, PPTX, SVG/PNG previews)
+    review.ts          counselor comments, rubric scores, plan status; admin assignments and retention
+    deletion.ts        owner deletion and the retention purge (rows, then encrypted files)
+    rate-limit.ts      magic-link limits (per email and per IP)
     storage/           envelope-encrypted blob store (local now, S3 later)
     signed-url.ts      5-minute signed document links
     jobs.ts            Postgres job queue (SKIP LOCKED)
-    finance/           pure financial engine, spec (fact bindings), XLSX writer, formula evaluator
+    finance/           pure financial engine (3 or 5 years), spec (fact bindings), investor deal maths, XLSX writer, formula evaluator
     financials.ts      load / save / approve the model, workbook download (audited)
   worker/              background worker
   prompts/             lending interview and extraction prompts (markdown)
   app/
     signin/, dev/mailbox/
-    (app)/plans        owner: plan list + rubric progress
-    (app)/counselor    counselor: client list
-    (app)/admin        admin: users/roles, retention, audit log
+    (app)/plans        owner: plan list, rubric progress, delete my data
+    (app)/counselor    counselor: client list (completion, placeholders, review status, scores, open comments)
+    (app)/admin        admin: retention, counselor assignments, users/roles, audit log
+    (workspace)/plans/[planId]   the workspace, plus documents/, financials/, research/, exports/, review/
 scripts/db.mjs         dev Postgres launcher (also sets up the sbdc_app role)
 scripts/rls-check.mts  database tenant-isolation checks
+scripts/e2e-finestkind.mts   Finestkind end-to-end run
+scripts/seed-investor-demo.mts   fictional investor-track demo (Fieldnote Labs)
 samples/               fictional documents for trying uploads
 docs/PLAN.md           approved plan
 ```

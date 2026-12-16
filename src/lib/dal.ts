@@ -36,7 +36,10 @@ export async function requireRole(...roles: Role[]) {
 const planListInclude = {
   business: { select: { id: true, name: true, stage: true, city: true, state: true, members: { select: { user: { select: { name: true, email: true } } } } } },
   items: { select: { status: true, item: { select: { optional: true, origin: true, section: { select: { output: true } } } } } },
-  facts: { where: { status: "NEEDED" as const, NOT: { key: { startsWith: "model." } } }, select: { id: true } },
+  // Unresolved placeholders: anything that would still print as [CONFIRM: …].
+  facts: { where: { status: { in: ["NEEDED" as const, "PROPOSED" as const] } }, select: { id: true } },
+  scores: { select: { score: true } },
+  _count: { select: { comments: { where: { resolved: false } } } },
 } satisfies Prisma.PlanInclude;
 
 export async function listPlans(user: SessionUser) {

@@ -6,6 +6,8 @@
  */
 
 export const TOKEN_RE = /\{\{fact:([a-z0-9_]+(?:\.[a-z0-9_]+)+)\}\}/g;
+/** {{cite:ID}} marks a sentence's source; it prints as a numbered reference to the Sources appendix. */
+export const CITE_RE = /\{\{cite:([a-z0-9]+)\}\}/g;
 export const FACT_KEY_RE = /^[a-z0-9_]+(?:\.[a-z0-9_]+)+$/;
 
 export type FactStatusLite = "NEEDED" | "PROPOSED" | "CONFIRMED" | "REJECTED";
@@ -105,6 +107,8 @@ export interface DraftCheck {
   /** Literal figures that should have been fact tokens (dollar amounts, percentages, wages, phone numbers). */
   literalFigures: string[];
   placeholders: string[];
+  /** {{cite:ID}} markers that don't match a stored source. */
+  unknownCites: string[];
 }
 
 const LITERAL_FIGURE_RES = [
@@ -118,13 +122,14 @@ const LITERAL_FIGURE_RES = [
  * Validates a draft before saving: every token must reference an existing fact, and figures
  * must come through tokens rather than being typed into prose.
  */
-export function checkDraft(markdown: string, knownKeys: Set<string>): DraftCheck {
-  const stripped = markdown.replace(TOKEN_RE, "");
+export function checkDraft(markdown: string, knownKeys: Set<string>, knownCites: Set<string> = new Set()): DraftCheck {
+  const stripped = markdown.replace(TOKEN_RE, "").replace(CITE_RE, "");
   const literalFigures = [...new Set(LITERAL_FIGURE_RES.flatMap((re) => [...stripped.matchAll(re)].map((m) => m[0].trim())))];
   return {
     unknownTokens: tokensIn(markdown).filter((k) => !knownKeys.has(k)),
     literalFigures,
     placeholders: [...stripped.matchAll(/\[CONFIRM:[^\]]*\]/g)].map((m) => m[0]),
+    unknownCites: [...new Set([...markdown.matchAll(CITE_RE)].map((m) => m[1]))].filter((id) => !knownCites.has(id)),
   };
 }
 

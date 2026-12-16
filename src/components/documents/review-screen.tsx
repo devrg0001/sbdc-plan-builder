@@ -15,6 +15,7 @@ interface Props {
   docId: string;
   filename: string;
   mimeType: string;
+  textPreview: string | null;
   pageCount: number | null;
   fileUrl: string;
   docTypeLabel: string | null;
@@ -81,7 +82,12 @@ export function ReviewScreen(p: Props) {
             </span>
           )}
         </div>
-        {isPdf ? (
+        {p.textPreview !== null ? (
+          <div className="min-h-0 flex-1 overflow-auto p-4">
+            <p className="mb-2 text-xs text-muted">Text read from the file (identifiers masked). <a href={p.fileUrl} className="underline underline-offset-2">Download the original</a></p>
+            <pre className="whitespace-pre-wrap rounded bg-white p-4 font-mono text-xs leading-5 text-ink shadow">{p.textPreview}</pre>
+          </div>
+        ) : isPdf ? (
           // key forces a reload so the viewer actually jumps to the page
           <iframe key={page} src={viewer} title={p.filename} className="min-h-0 w-full flex-1 bg-white" />
         ) : (

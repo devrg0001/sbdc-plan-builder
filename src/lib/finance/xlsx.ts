@@ -1,7 +1,7 @@
 import ExcelJS from "exceljs";
 import { checksToShow } from "./engine";
 import { Evaluator, colName, type CellSource, type Value } from "./formula";
-import { HORIZON, USE_CATEGORY_LABEL, type Outputs } from "./types";
+import { USE_CATEGORY_LABEL, type Outputs } from "./types";
 import type { FieldInfo, FieldState, Resolved, Spec } from "./spec";
 
 /**
@@ -111,8 +111,14 @@ export function buildWorkbook(spec: Spec, resolved: Resolved, out: Outputs, meta
     return c;
   };
 
+  // Horizon follows the computed model: 36 months (lending) or 60 (investor forecast).
+  const HORIZON = out.monthly.revenue.length;
+  const YEARS = HORIZON / 12;
+  const YRS = Array.from({ length: YEARS }, (_, k) => k + 1);
+  const YEAR_HEAD = YRS.map((y) => `Year ${y}`);
+
   // ——— Summary (filled after the other sheets exist) ———
-  const sum = sheet("Summary", [40, 16, 16, 16, 4, 60]);
+  const sum = sheet("Summary", [40, ...YRS.map(() => 16), 4, 60]);
 
   // ——— Assumptions ———
   const as = sheet("Assumptions", [46, 30, 16, 16, 16, 16, 18, 70]);
@@ -126,6 +132,12 @@ export function buildWorkbook(spec: Spec, resolved: Resolved, out: Outputs, meta
     { name: "RampMonths", key: spec.inputs.rampMonths, label: "Month sales reach full volume", value: a.rampMonths, unit: "month" },
     { name: "GrowthY2", key: spec.inputs.growthY2Pct, label: "Sales growth, year 2", value: a.growthY2Pct, pct: true, unit: "%" },
     { name: "GrowthY3", key: spec.inputs.growthY3Pct, label: "Sales growth, year 3", value: a.growthY3Pct, pct: true, unit: "%" },
+    ...(YEARS === 5 && spec.inputs.growthY4Pct && spec.inputs.growthY5Pct
+      ? [
+          { name: "GrowthY4", key: spec.inputs.growthY4Pct, label: "Sales growth, year 4", value: a.growthY4Pct ?? 0, pct: true, unit: "%" },
+          { name: "GrowthY5", key: spec.inputs.growthY5Pct, label: "Sales growth, year 5", value: a.growthY5Pct ?? 0, pct: true, unit: "%" },
+        ]
+      : []),
     { name: "WageGrowth", key: spec.inputs.wageGrowthPct, label: "Yearly raises", value: a.wageGrowthPct, pct: true, unit: "%" },
     { name: "PayrollTax", key: spec.inputs.payrollTaxPct, label: "Employer payroll taxes (% of wages)", value: a.payrollTaxPct, pct: true, unit: "%" },
     { name: "TaxRate", key: spec.inputs.taxRatePct, label: "Business income tax rate", value: a.taxRatePct, pct: true, unit: "%" },
@@ -322,7 +334,7 @@ export function buildWorkbook(spec: Spec, resolved: Resolved, out: Outputs, meta
   // ——— Monthly ———
   const mo = sheet("Monthly", [36, ...new Array(HORIZON).fill(12)]);
   mo.views = [{ state: "frozen", xSplit: 1, ySplit: 3 }];
-  title(mo, "Monthly projection: income and cash flow", "Year 1 month by month (the 12 months after the loan funds), then years 2 and 3. Month 1 is the first month of sales.");
+  title(mo, "Monthly projection: income and cash flow", `Year 1 month by month (the 12 months after funding), then years 2–${YEARS}. Month 1 is the first month of sales.`);
   const MC = (m: number) => colName(m + 1); // month m → column (B = month 1)
   const LASTC = MC(HORIZON);
   header(mo, 3, ["Month", ...Array.from({ length: HORIZON }, (_, i) => `M${i + 1}`)]);
@@ -351,7 +363,7 @@ export function buildWorkbook(spec: Spec, resolved: Resolved, out: Outputs, meta
   const sumRows = (rows: number[], col: string) => (rows.length ? `SUM(${col}${rows[0]}:${col}${rows[rows.length - 1]})` : "0");
 
   const R_RAMP = mrow("Sales ramp (% of full volume)", (_m, c) => `IF(RampMonths<=1,1,MIN(1,RampStart+(1-RampStart)*(${c}$${ROW_M}-1)/(RampMonths-1)))`, { key: "ramp", fmt: "0%", muted: true });
-  const R_GROW = mrow("Growth factor", (_m, c) => `IF(${c}$${ROW_Y}=1,1,IF(${c}$${ROW_Y}=2,1+GrowthY2,(1+GrowthY2)*(1+GrowthY3)))`, { key: "growth", fmt: "0.00", muted: true });
+  const R_GROW = mrow("Growth factor", (_m, c) => growthFormula(`${c}$${ROW_Y}`, YEARS), { key: "growth", fmt: "0.00", muted: true });
   blank(); section(mo, ++r, "REVENUE");
   const revRows = spec.streams.map((s) => mrow(s.label, (_m, c) => `Assumptions!$F$${streamRow[s.id]}*Assumptions!$D$${streamRow[s.id]}*${c}$${R_RAMP}*${c}$${R_GROW}`, { key: `revenueByStream.${s.id}`, indent: true }));
   const R_REV = mrow("Total revenue", (_m, c) => sumRows(revRows, c), { key: "revenue", total: true });
@@ -406,23 +418,23 @@ export function buildWorkbook(spec: Spec, resolved: Resolved, out: Outputs, meta
   void LASTC;
 
   // ——— Annual ———
-  const an = sheet("Annual", [40, 16, 16, 16]);
-  title(an, "Three-year summary", "Each year sums the Monthly sheet.");
-  header(an, 3, ["", "Year 1", "Year 2", "Year 3"]);
+  const an = sheet("Annual", [40, ...YRS.map(() => 16)]);
+  title(an, `${YEARS === 5 ? "Five" : "Three"}-year summary`, "Each year sums the Monthly sheet.");
+  header(an, 3, ["", ...YEAR_HEAD]);
   put(an, "A4", "Year").font = { size: 9, color: { argb: MUTED } };
-  [1, 2, 3].forEach((y) => (put(an, `${colName(y + 1)}4`, y).font = { size: 9, color: { argb: MUTED } }));
+  YRS.forEach((y) => (put(an, `${colName(y + 1)}4`, y).font = { size: 9, color: { argb: MUTED } }));
   r = 4;
   const yRange = `Monthly!$B$${ROW_Y}:$${MC(HORIZON)}$${ROW_Y}`;
   const arow = (label: string, formula: (col: string) => string, opts: { key?: string; fmt?: string; total?: boolean; strong?: boolean; scale?: number; indent?: boolean } = {}) => {
     r++;
     const c = put(an, `A${r}`, label);
     if (opts.indent) c.alignment = { indent: 1 };
-    [1, 2, 3].forEach((y) => {
+    YRS.forEach((y) => {
       const col = colName(y + 1);
       put(an, `${col}${r}`, f(formula(col)), opts.fmt ?? USD);
       if (opts.key) cells[`annual.${opts.key}.${y}`] = { ref: `Annual!${col}${r}`, scale: opts.scale };
     });
-    if (opts.total) total(an, r, 4, opts.strong);
+    if (opts.total) total(an, r, YEARS + 1, opts.strong);
     return r;
   };
   const S = (mr: number) => (col: string) => `SUMIF(${yRange},${col}$4,Monthly!$B$${mr}:$${MC(HORIZON)}$${mr})`;
@@ -449,7 +461,7 @@ export function buildWorkbook(spec: Spec, resolved: Resolved, out: Outputs, meta
   const A_DS = arow("Debt service (interest + principal)", (c) => `${c}${A_INT}-${c}${A_PRIN}`, { key: "debtService" });
   r++;
   put(an, `A${r}`, "Debt service coverage ratio (DSCR)").font = { bold: true };
-  [1, 2, 3].forEach((y) => {
+  YRS.forEach((y) => {
     const col = colName(y + 1);
     put(an, `${col}${r}`, f(`IF(${col}${A_DS}>0,(${col}${A_NI}+${col}${A_DEP}+${col}${A_INT}+${col}${A_DRAW})/${col}${A_DS},"n/a")`), RATIO).font = { bold: true };
     cells[`dscr.${y}`] = { ref: `Annual!${col}${r}` };
@@ -496,8 +508,8 @@ export function buildWorkbook(spec: Spec, resolved: Resolved, out: Outputs, meta
   kv("Owner contribution", `'Opening Balance Sheet'!B${obRows.ownerEquity}`);
   kv("Sources minus uses", `'Sources & Uses'!C${srcTotal}-'Sources & Uses'!C${useTotal}`);
   r += 2;
-  header(sum, r, ["Projections", "Year 1", "Year 2", "Year 3"]);
-  const kv3 = (label: string, ar: number, fmt = USD) => { r++; put(sum, `A${r}`, label); [1, 2, 3].forEach((y) => put(sum, `${colName(y + 1)}${r}`, f(`Annual!${colName(y + 1)}${ar}`), fmt)); };
+  header(sum, r, ["Projections", ...YEAR_HEAD]);
+  const kv3 = (label: string, ar: number, fmt = USD) => { r++; put(sum, `A${r}`, label); YRS.forEach((y) => put(sum, `${colName(y + 1)}${r}`, f(`Annual!${colName(y + 1)}${ar}`), fmt)); };
   kv3("Revenue", A_REV);
   kv3("Gross profit", A_GP);
   kv3("Net income", A_NI);
@@ -514,7 +526,7 @@ export function buildWorkbook(spec: Spec, resolved: Resolved, out: Outputs, meta
       r++;
       const cell = put(sum, `A${r}`, `${c.level === "error" ? "Problem" : c.level === "warn" ? "Check" : "Note"}: ${c.message}`);
       cell.alignment = { wrapText: true, vertical: "top" };
-      sum.mergeCells(`A${r}:F${r}`);
+      sum.mergeCells(`A${r}:${colName(YEARS + 3)}${r}`);
       sum.getRow(r).height = 30;
       cell.font = { size: 10, color: { argb: c.level === "error" ? MISSING_FONT : INK_SOFT } };
     }
@@ -522,7 +534,7 @@ export function buildWorkbook(spec: Spec, resolved: Resolved, out: Outputs, meta
   }
   const disc = put(sum, `A${r}`, "This workbook is a planning aid. It is not legal, tax or financial advice. Review it with your SBDC counselor and, where needed, a licensed professional.");
   disc.font = { size: 9, italic: true, color: { argb: MUTED } };
-  sum.mergeCells(`A${r}:F${r}`);
+  sum.mergeCells(`A${r}:${colName(YEARS + 3)}${r}`);
   disc.alignment = { wrapText: true };
   sum.getRow(r).height = 28;
 
@@ -531,7 +543,7 @@ export function buildWorkbook(spec: Spec, resolved: Resolved, out: Outputs, meta
   title(nt, "How this model works");
   [
     "Month 1 is the first month of sales. The loan funds and startup costs are paid just before it (see the opening-day balance sheet).",
-    "Sales volume ramps in a straight line from the month-1 percentage to 100% in the month you set, then grows by the yearly growth rates from the start of years 2 and 3.",
+    `Sales volume ramps in a straight line from the month-1 percentage to 100% in the month you set, then grows by the yearly growth rates from the start of each year after the first (years 2–${YEARS}).`,
     "Revenue = sales per period × periods per month (days open, 52/12 weeks, or 1) × average price × ramp × growth.",
     "Cost of goods is a percentage of each revenue stream. Inventory is held at its opening level (purchases equal cost of goods sold).",
     "Wages: hourly staff cost people × hours per week × wage × 52/12 each month; raises apply from the start of each year.",
@@ -570,3 +582,12 @@ export async function workbookBuffer(spec: Spec, resolved: Resolved, out: Output
 }
 
 export type { FieldInfo };
+
+/** Excel growth factor for a year cell: compounds GrowthY2 … GrowthY{years} from year 2. */
+export function growthFormula(yearRef: string, years: number): string {
+  if (years < 2) return "1";
+  const factor = (y: number) => Array.from({ length: y - 1 }, (_, k) => `(1+GrowthY${k + 2})`).join("*");
+  let expr = factor(years);
+  for (let y = years - 1; y >= 2; y--) expr = `IF(${yearRef}=${y},${factor(y)},${expr})`;
+  return `IF(${yearRef}=1,1,${expr})`;
+}

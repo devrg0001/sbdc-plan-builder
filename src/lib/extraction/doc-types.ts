@@ -8,12 +8,13 @@
 import { z } from "zod";
 import { maskIdentifiers } from "@/lib/redact";
 
-export const DOC_TYPES = ["income_statement", "balance_sheet", "bank_statement", "lease", "quote", "resume", "other"] as const;
+export const DOC_TYPES = ["income_statement", "business_tax_return", "balance_sheet", "bank_statement", "lease", "quote", "resume", "other"] as const;
 export type DocType = (typeof DOC_TYPES)[number];
 
 export const DOC_TYPE_LABEL: Record<DocType, string> = {
-  income_statement: "Profit & loss or Schedule C",
-  balance_sheet: "Balance sheet",
+  income_statement: "Profit & loss (incl. QuickBooks) or Schedule C",
+  business_tax_return: "Business tax return (1065, 1120, 1120-S)",
+  balance_sheet: "Balance sheet (incl. QuickBooks)",
   bank_statement: "Bank statement",
   lease: "Lease or letter of intent",
   quote: "Quote or estimate",
@@ -42,6 +43,8 @@ export const SCHEMAS = {
   income_statement: z.object({
     ...common,
     form: z.enum(["schedule_c", "profit_and_loss", "other_tax_return"]),
+    prepared_with: z.enum(["quickbooks", "other_software", "unknown"]).describe("quickbooks if it is a QuickBooks report (title block, 'Accrual Basis'/'Cash Basis' line, QuickBooks footer)"),
+    accounting_basis: z.enum(["accrual", "cash", "unknown"]),
     business_name: Text,
     period_start: Text.describe("YYYY-MM-DD"),
     period_end: Text.describe("YYYY-MM-DD"),
@@ -53,8 +56,29 @@ export const SCHEMAS = {
     total_expenses: Money,
     net_income: Money,
   }),
+  business_tax_return: z.object({
+    ...common,
+    form: z.enum(["1065", "1120", "1120S"]),
+    tax_year: Text.describe("YYYY; for a fiscal year, the year it ends"),
+    business_name: Text,
+    gross_receipts: Money.describe("Line 1a gross receipts or sales"),
+    returns_allowances: Money.describe("Line 1b"),
+    cost_of_goods_sold: Money.describe("Line 2"),
+    gross_profit: Money.describe("Line 3"),
+    total_income: Money.describe("Total income (loss): line 8 on 1065, line 11 on 1120, line 6 on 1120-S"),
+    officer_compensation: Money.describe("Compensation of officers (1120/1120-S) or guaranteed payments to partners (1065)"),
+    salaries_wages: Money,
+    rent: Money,
+    depreciation: Money,
+    interest: Money,
+    total_deductions: Money,
+    ordinary_business_income: Money.describe("Ordinary business income (loss) on 1065/1120-S, or taxable income on 1120 (line 30)"),
+    total_tax: Money.describe("1120 only: total tax; null otherwise"),
+    total_assets_end_of_year: Money.describe("Schedule L total assets, end of year column"),
+  }),
   balance_sheet: z.object({
     ...common,
+    prepared_with: z.enum(["quickbooks", "other_software", "unknown"]),
     as_of: Text.describe("YYYY-MM-DD"),
     asset_lines: z.array(Line),
     total_assets: Money,
@@ -180,6 +204,11 @@ export function validate(docType: DocType, data: ExtractionData, pageCount: numb
     checks.push(eqCheck("gross_profit", "Revenue minus cost of goods sold", sub(d.total_revenue.amount, d.cost_of_goods_sold.amount ?? 0), d.gross_profit.amount, "the printed gross profit"));
     checks.push(sumCheck("expense_sum", "Expense lines", d.expense_lines, d.total_expenses));
     checks.push(eqCheck("net_income", "Gross profit minus total expenses", sub(d.gross_profit.amount, d.total_expenses.amount), d.net_income.amount, "the printed net income"));
+  } else if (docType === "business_tax_return") {
+    const d = data as ExtractionData<"business_tax_return">;
+    const net = d.gross_receipts.amount === null ? null : d.gross_receipts.amount - (d.returns_allowances.amount ?? 0);
+    checks.push(eqCheck("gross_profit", "Gross receipts minus returns and cost of goods sold", net === null ? null : net - (d.cost_of_goods_sold.amount ?? 0), d.gross_profit.amount, "the printed gross profit"));
+    checks.push(eqCheck("ordinary_income", "Total income minus total deductions", sub(d.total_income.amount, d.total_deductions.amount), d.form === "1120" ? null : d.ordinary_business_income.amount, "the printed ordinary business income"));
   } else if (docType === "balance_sheet") {
     const d = data as ExtractionData<"balance_sheet">;
     checks.push(sumCheck("assets_sum", "Asset lines", d.asset_lines, d.total_assets));
@@ -242,13 +271,28 @@ export function suggestFacts(docType: DocType, data: ExtractionData): FactSugges
   if (docType === "income_statement") {
     const d = data as ExtractionData<"income_statement">;
     const year = yearOf(d.period_end.value) ?? yearOf(d.period_start.value) ?? "unknown";
-    const form = d.form === "schedule_c" ? "Schedule C" : d.form === "profit_and_loss" ? "P&L" : "tax return";
+    const form = d.form === "schedule_c" ? "Schedule C" : d.form === "profit_and_loss" ? (d.prepared_with === "quickbooks" ? "QuickBooks P&L" : "P&L") : "tax return";
     const k = `history.y${year}`;
     add("total_revenue", `${k}.revenue`, `Revenue, ${year} (${form})`, num(d.total_revenue.amount), "USD", d.total_revenue.page);
     add("cost_of_goods_sold", `${k}.cogs`, `Cost of goods sold, ${year} (${form})`, num(d.cost_of_goods_sold.amount), "USD", d.cost_of_goods_sold.page);
     add("gross_profit", `${k}.gross_profit`, `Gross profit, ${year} (${form})`, num(d.gross_profit.amount), "USD", d.gross_profit.page);
     add("total_expenses", `${k}.total_expenses`, `Total expenses, ${year} (${form})`, num(d.total_expenses.amount), "USD", d.total_expenses.page);
     add("net_income", `${k}.net_income`, `Net income, ${year} (${form})`, num(d.net_income.amount), "USD", d.net_income.page);
+  } else if (docType === "business_tax_return") {
+    const d = data as ExtractionData<"business_tax_return">;
+    const year = yearOf(d.tax_year.value) ?? "unknown";
+    const form = `Form ${d.form === "1120S" ? "1120-S" : d.form}`;
+    const k = `history.y${year}`;
+    const net = d.gross_receipts.amount === null ? null : d.gross_receipts.amount - (d.returns_allowances.amount ?? 0);
+    add("gross_receipts", `${k}.revenue`, `Revenue, ${year} (${form}, net of returns)`, num(net), "USD", d.gross_receipts.page);
+    add("cost_of_goods_sold", `${k}.cogs`, `Cost of goods sold, ${year} (${form})`, num(d.cost_of_goods_sold.amount), "USD", d.cost_of_goods_sold.page);
+    add("gross_profit", `${k}.gross_profit`, `Gross profit, ${year} (${form})`, num(d.gross_profit.amount), "USD", d.gross_profit.page);
+    add("total_deductions", `${k}.total_expenses`, `Total deductions, ${year} (${form})`, num(d.total_deductions.amount), "USD", d.total_deductions.page);
+    add("ordinary_business_income", `${k}.net_income`, `${d.form === "1120" ? "Taxable income" : "Ordinary business income"}, ${year} (${form})`, num(d.ordinary_business_income.amount), "USD", d.ordinary_business_income.page);
+    add("officer_compensation", `${k}.owner_compensation`, `${d.form === "1065" ? "Guaranteed payments to partners" : "Officer compensation"}, ${year} (${form})`, num(d.officer_compensation.amount), "USD", d.officer_compensation.page);
+    add("depreciation", `${k}.depreciation`, `Depreciation, ${year} (${form})`, num(d.depreciation.amount), "USD", d.depreciation.page);
+    add("interest", `${k}.interest`, `Interest expense, ${year} (${form})`, num(d.interest.amount), "USD", d.interest.page);
+    add("total_assets_end_of_year", `${k}.total_assets`, `Total assets, end of ${year} (${form} Schedule L)`, num(d.total_assets_end_of_year.amount), "USD", d.total_assets_end_of_year.page);
   } else if (docType === "balance_sheet") {
     const d = data as ExtractionData<"balance_sheet">;
     const asOf = d.as_of.value ?? "unknown date";

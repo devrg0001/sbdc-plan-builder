@@ -2,12 +2,15 @@
 
 import ReactMarkdown, { defaultUrlTransform, type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { resolveTokens, type FactLite } from "@/lib/facts";
+import { CITE_RE, resolveTokens, type FactLite } from "@/lib/facts";
+import type { WsCitation } from "./types";
 import { cx } from "@/components/ui";
 
-/** Rewrites fact tokens to markdown links with a fact: scheme, rendered as chips. */
-function tokensToLinks(markdown: string, facts: Map<string, FactLite>) {
-  return resolveTokens(markdown, facts)
+/** Rewrites fact tokens to markdown links with a fact: scheme (rendered as chips) and cite tokens to cite: links. */
+function tokensToLinks(markdown: string, facts: Map<string, FactLite>, citations: WsCitation[] = []) {
+  const byId = new Map(citations.map((c) => [c.id, c]));
+  const withCites = markdown.replace(CITE_RE, (_, id: string) => (byId.has(id) ? `[\\[${byId.get(id)!.n}\\]](cite:${id})` : ""));
+  return resolveTokens(withCites, facts)
     .map((s) => (s.kind === "text" ? s.text : `[${s.text.replace(/([\[\]\\])/g, "\\$1")}](fact:${s.state}/${s.key})`))
     .join("");
 }
@@ -44,11 +47,29 @@ const docComponents: Components = {
   },
 };
 
-export function DraftView({ markdown, facts }: { markdown: string; facts: Map<string, FactLite> }) {
+export function DraftView({ markdown, facts, citations = [] }: { markdown: string; facts: Map<string, FactLite>; citations?: WsCitation[] }) {
+  const byId = new Map(citations.map((c) => [c.id, c]));
+  const components: Components = {
+    ...docComponents,
+    a: (props) => {
+      if (props.href?.startsWith("cite:")) {
+        const c = byId.get(props.href.slice(5));
+        return (
+          <sup>
+            <a href={c?.url} target="_blank" rel="noopener noreferrer" title={c?.title} className="ml-0.5 text-[11px] font-medium text-accent no-underline hover:underline">
+              {props.children}
+            </a>
+          </sup>
+        );
+      }
+      const A = docComponents.a as (p: typeof props) => React.ReactNode;
+      return A(props);
+    },
+  };
   return (
     <div className="text-[15px]">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={docComponents} urlTransform={(url) => (url.startsWith("fact:") ? url : defaultUrlTransform(url))}>
-        {tokensToLinks(markdown, facts)}
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components} urlTransform={(url) => (url.startsWith("fact:") || url.startsWith("cite:") ? url : defaultUrlTransform(url))}>
+        {tokensToLinks(markdown, facts, citations)}
       </ReactMarkdown>
     </div>
   );

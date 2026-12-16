@@ -5,6 +5,7 @@ import type { Provider } from "next-auth/providers";
 import { PrismaAdapter } from "@auth/prisma-adapter";
 import { prisma } from "@/lib/db";
 import type { Role } from "@/generated/prisma/enums";
+import { clientIp, magicLinkAllowed, RateLimited, recordMagicLink } from "@/lib/rate-limit";
 
 declare module "next-auth" {
   interface Session {
@@ -26,7 +27,11 @@ const magicLink: EmailConfig = {
   name: "Email",
   from: process.env.EMAIL_FROM ?? "SBDC Plan Builder <no-reply@example.org>",
   maxAge: 30 * 60,
-  async sendVerificationRequest({ identifier, url, provider }) {
+  async sendVerificationRequest({ identifier, url, provider, request }) {
+    // Backstop for direct POSTs to the Auth.js endpoint; the sign-in form checks first with a friendly message.
+    const ip = request ? clientIp(request.headers) : "unknown";
+    if (!(await magicLinkAllowed(identifier, ip)).ok) throw new RateLimited("Too many sign-in links requested");
+    await recordMagicLink(identifier, ip);
     const subject = "Your sign-in link for the SBDC Plan Builder";
     if (!process.env.EMAIL_SERVER) {
       if (process.env.NODE_ENV === "production") throw new Error("EMAIL_SERVER is required in production");

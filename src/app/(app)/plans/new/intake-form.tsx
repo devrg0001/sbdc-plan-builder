@@ -102,7 +102,7 @@ export function IntakeForm() {
 
       <Card className="space-y-3 p-6">
         <h2 className="font-semibold">What is this plan for?</h2>
-        <p className="text-sm text-muted">Lenders and investors want different documents, so each track has its own outline. You can add the other one later.</p>
+        <p className="text-sm text-muted">Lenders and investors want different documents, so each track has its own outline.</p>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="cursor-pointer">
             <input type="radio" name="track" value="LENDING" defaultChecked className="peer sr-only" />
@@ -111,11 +111,11 @@ export function IntakeForm() {
               <span className="mt-1 block text-sm text-muted">A lender-ready business plan with financial statements, following the SBDC rubric.</span>
             </span>
           </label>
-          <label className="cursor-not-allowed opacity-60">
-            <input type="radio" name="track" value="INVESTOR" disabled className="peer sr-only" />
-            <span className="block h-full rounded-lg border border-dashed border-line p-4">
-              <span className="block font-medium">Investors <span className="ml-1 text-xs font-normal text-muted">(coming later)</span></span>
-              <span className="mt-1 block text-sm text-muted">An early-stage client profile and pitch deck.</span>
+          <label className="cursor-pointer">
+            <input type="radio" name="track" value="INVESTOR" className="peer sr-only" />
+            <span className="block h-full rounded-lg border border-line p-4 peer-checked:border-ink peer-checked:bg-paper">
+              <span className="block font-medium">Equity investors</span>
+              <span className="mt-1 block text-sm text-muted">An early-stage client profile (three pages) and a pitch deck, with a five-year forecast and your deal terms.</span>
             </span>
           </label>
         </div>

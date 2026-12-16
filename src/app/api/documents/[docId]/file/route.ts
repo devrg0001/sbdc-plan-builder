@@ -3,6 +3,7 @@ import { businessScope } from "@/lib/scope";
 import { apiUser } from "@/lib/api-user";
 import { verifyDocumentLink } from "@/lib/signed-url";
 import { readDocumentFile } from "@/lib/documents";
+import { isTextual } from "@/lib/extraction/files";
 
 export const runtime = "nodejs";
 
@@ -27,7 +28,8 @@ export async function GET(req: Request, ctx: RouteContext<"/api/documents/[docId
   return new Response(new Uint8Array(bytes), {
     headers: {
       "Content-Type": doc.mimeType,
-      "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(doc.filename)}`,
+      // Office files and CSVs are downloaded, never rendered by the browser.
+      "Content-Disposition": `${isTextual(doc.mimeType) ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(doc.filename)}`,
       "Cache-Control": "private, no-store",
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "no-referrer",

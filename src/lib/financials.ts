@@ -17,7 +17,7 @@ import { factsOf } from "@/lib/finance/summary";
  */
 
 /** Rubric items the model itself satisfies (narrative items are approved with their sections). */
-export const MODEL_ITEMS = ["year1_monthly", "years2_3", "assumptions", "opening_balance_sheet", "income_statement", "cash_flow", "break_even", "debt_service"];
+export const MODEL_ITEMS = ["year1_monthly", "years2_3", "assumptions", "opening_balance_sheet", "income_statement", "cash_flow", "break_even", "debt_service", "five_year", "projections"];
 
 async function planFor(user: SessionUser, planId: string) {
   const plan = await prisma.plan.findFirst({ where: { id: planId, ...planScope(user) }, select: { id: true, track: true, business: { select: { name: true } } } });
@@ -44,7 +44,7 @@ export async function loadFinancials(user: SessionUser, planId: string) {
     // First visit by the owner: draft the model from what the plan already knows.
     const facts = await factsOf(planId);
     const owners = await prisma.person.count({ where: { planId, kind: "OWNER" } });
-    const { spec, seeds } = draftSpec(facts, { owners });
+    const { spec, seeds } = draftSpec(facts, { owners, years: plan.track === "INVESTOR" ? 5 : 3 });
     await seedFacts(planId, seeds);
     model = await snapshot(planId, spec, user.id);
     await audit(user, "financials.create", "Plan", planId);
@@ -94,8 +94,10 @@ const label = z.string().trim().min(1).max(120);
 const key = z.string().regex(FACT_KEY_RE).max(120);
 export const SpecSchema = z.object({
   v: z.literal(1),
+  years: z.union([z.literal(3), z.literal(5)]).optional(),
   inputs: z.object({
     daysOpenPerMonth: key, rampStartPct: key, rampMonths: key, growthY2Pct: key, growthY3Pct: key,
+    growthY4Pct: key.optional(), growthY5Pct: key.optional(),
     wageGrowthPct: key, payrollTaxPct: key, taxRatePct: key, ownerDrawsMonthly: key,
   }),
   uses: z.array(z.object({ id, label, category: z.enum(["fixed_asset", "inventory", "deposit", "preopening", "working_capital"]), amount: key, lifeYears: key })).max(40),

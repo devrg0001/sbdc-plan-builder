@@ -1,6 +1,14 @@
 import Link from "next/link";
 import { requireRole, listPlans } from "@/lib/dal";
 import { computeProgress } from "@/lib/progress";
+import { scoreSummary } from "@/lib/review";
+
+const STATUS = {
+  IN_PROGRESS: { label: "In progress", tone: "neutral" },
+  SUBMITTED_FOR_REVIEW: { label: "Awaiting review", tone: "accent" },
+  REVIEWED: { label: "Reviewed", tone: "ok" },
+  ARCHIVED: { label: "Archived", tone: "neutral" },
+} as const;
 import { Card, PageHeader, ProgressBar, Badge, STAGE_LABEL } from "@/components/ui";
 
 export default async function CounselorPage() {
@@ -19,12 +27,13 @@ export default async function CounselorPage() {
               <th className="px-5 py-3 font-medium">Track</th>
               <th className="w-56 px-5 py-3 font-medium">Rubric completion</th>
               <th className="px-5 py-3 font-medium">Open placeholders</th>
+              <th className="px-5 py-3 font-medium">Review</th>
               <th className="px-5 py-3 font-medium">Last activity</th>
             </tr>
           </thead>
           <tbody>
             {plans.length === 0 && (
-              <tr><td colSpan={6} className="px-5 py-10 text-center text-muted">No clients assigned yet.</td></tr>
+              <tr><td colSpan={7} className="px-5 py-10 text-center text-muted">No clients assigned yet.</td></tr>
             )}
             {plans.map((p) => {
               const prog = computeProgress(p.items.map((i) => ({ status: i.status, optional: i.item.optional, output: i.item.section.output })));
@@ -42,6 +51,15 @@ export default async function CounselorPage() {
                     <ProgressBar percent={prog.percent} />
                   </td>
                   <td className="px-5 py-4">{p.facts.length > 0 ? <Badge tone="warn">{p.facts.length}</Badge> : <span className="text-muted">0</span>}</td>
+                  <td className="px-5 py-4">
+                    <Link href={`/plans/${p.id}/review`} className="block hover:underline">
+                      <Badge tone={STATUS[p.status].tone}>{STATUS[p.status].label}</Badge>
+                      <p className="mt-1 text-xs text-muted">
+                        {(() => { const s = scoreSummary(p.scores); return p.scores.length ? `${s.met} met · ${s.partial} partial · ${s.notMet} not met` : "Not scored"; })()}
+                        {p._count.comments > 0 && <span className="text-warn"> · {p._count.comments} open comment{p._count.comments === 1 ? "" : "s"}</span>}
+                      </p>
+                    </Link>
+                  </td>
                   <td className="px-5 py-4 text-ink-soft">{p.lastActivityAt.toLocaleDateString()}</td>
                 </tr>
               );

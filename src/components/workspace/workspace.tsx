@@ -54,20 +54,49 @@ export function Workspace(p: WorkspaceProps) {
               )}
             </span>
           </Link>
+          <Link href={`/plans/${p.planId}/research`} className="mt-2 flex items-center justify-between rounded-lg border border-line bg-paper/50 px-2.5 py-2 text-sm hover:bg-paper">
+            <span className="font-medium">Research</span>
+            <span className="text-xs text-muted">
+              {p.research.competitorsProposed > 0 ? (
+                <span className="font-medium text-warn">{p.research.competitorsProposed} to confirm</span>
+              ) : p.research.sources > 0 ? (
+                `${p.research.sources} source${p.research.sources === 1 ? "" : "s"}`
+              ) : (
+                "Sources"
+              )}
+            </span>
+          </Link>
+          <Link href={`/plans/${p.planId}/review`} className="mt-2 flex items-center justify-between rounded-lg border border-line bg-paper/50 px-2.5 py-2 text-sm hover:bg-paper">
+            <span className="font-medium">Review</span>
+            <span className="text-xs text-muted">
+              {p.review.openComments > 0 ? (
+                <span className="font-medium text-warn">{p.review.openComments} comment{p.review.openComments === 1 ? "" : "s"}</span>
+              ) : p.review.status === "SUBMITTED_FOR_REVIEW" ? "Submitted" : p.review.status === "REVIEWED" ? <span className="font-medium text-ok">Reviewed</span> : "Comments · scores"}
+            </span>
+          </Link>
+          <Link href={`/plans/${p.planId}/exports`} className="mt-2 flex items-center justify-between rounded-lg border border-line bg-paper/50 px-2.5 py-2 text-sm hover:bg-paper">
+            <span className="font-medium">Export</span>
+            <span className="text-xs text-muted">{p.track === "INVESTOR" ? "Word · PDF · PowerPoint" : "Word · PDF · Excel"}</span>
+          </Link>
         </div>
         <nav className="min-h-0 flex-1 overflow-y-auto p-2">
           {owned.map((s, i) => {
             const prog = computeProgress(s.items.map((it) => ({ status: it.status, optional: it.optional, automatic: it.automatic })));
             const isCurrent = s.key === current.key;
             const allAuto = s.items.every((it) => it.automatic || it.optional);
+            const OUTPUT_LABEL: Record<string, string> = { profile: "Client profile", deck: "Pitch deck" };
+            const heading = OUTPUT_LABEL[s.output] && owned[i - 1]?.output !== s.output ? OUTPUT_LABEL[s.output] : null;
             return (
-              <button key={s.key} disabled={p.readOnly ? false : pending}
+              <div key={s.key}>
+              {heading && <p className={cx("px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-wide text-muted", i > 0 ? "pt-4" : "pt-1")}>{heading}</p>}
+              <button disabled={p.readOnly ? false : pending}
                 onClick={() => (p.readOnly ? null : start(() => selectSection(p.planId, s.key)))}
                 className={cx("flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm", isCurrent ? "bg-paper font-medium text-ink" : "text-ink-soft hover:bg-paper/60")}>
                 <span className="w-5 font-mono text-[11px] text-muted">{String(i + 1).padStart(2, "0")}</span>
                 <span className="flex-1 truncate">{s.title}</span>
                 <SectionMark approved={s.approved} percent={prog.percent} hasDraft={Boolean(s.markdown)} auto={allAuto} />
               </button>
+              </div>
             );
           })}
         </nav>
@@ -90,7 +119,7 @@ export function Workspace(p: WorkspaceProps) {
 
       {/* Right: draft + needs input */}
       <section className="flex min-h-0 flex-col bg-paper/20">
-        <SectionPanel planId={p.planId} section={current} facts={p.facts} readOnly={p.readOnly} />
+        <SectionPanel planId={p.planId} section={current} facts={p.facts} citations={p.citations} readOnly={p.readOnly} />
       </section>
     </div>
   );

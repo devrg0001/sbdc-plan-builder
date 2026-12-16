@@ -9,12 +9,16 @@ import type { Assumptions, ExpenseKind, Pay, Per, UseCategory } from "./types";
 
 export interface Spec {
   v: 1;
+  /** Years modeled. Absent means 3 (lending plans); investor plans forecast 5. */
+  years?: 3 | 5;
   inputs: {
     daysOpenPerMonth: string;
     rampStartPct: string;
     rampMonths: string;
     growthY2Pct: string;
     growthY3Pct: string;
+    growthY4Pct?: string; // 5-year forecasts
+    growthY5Pct?: string;
     wageGrowthPct: string;
     payrollTaxPct: string;
     taxRatePct: string;
@@ -76,6 +80,12 @@ export function fieldDefs(spec: Spec): FieldDef[] {
     { key: i.rampMonths, label: "month sales reach full volume", unit: "months", group: "Assumptions", required: true },
     { key: i.growthY2Pct, label: "sales growth, year 2", unit: "%", group: "Assumptions", required: true },
     { key: i.growthY3Pct, label: "sales growth, year 3", unit: "%", group: "Assumptions", required: true },
+    ...(spec.years === 5 && i.growthY4Pct && i.growthY5Pct
+      ? [
+          { key: i.growthY4Pct, label: "sales growth, year 4", unit: "%", group: "Assumptions" as const, required: true },
+          { key: i.growthY5Pct, label: "sales growth, year 5", unit: "%", group: "Assumptions" as const, required: true },
+        ]
+      : []),
     { key: i.wageGrowthPct, label: "yearly raises", unit: "%", group: "Payroll", required: false },
     { key: i.payrollTaxPct, label: "employer payroll taxes (% of wages)", unit: "%", group: "Payroll", required: true },
     { key: i.taxRatePct, label: "business income tax rate", unit: "%", group: "Assumptions", required: true },
@@ -129,7 +139,10 @@ export function resolve(spec: Spec, facts: Map<string, FactLite>): Resolved {
   const byKey = new Map(fields.map((f) => [f.key, f.value ?? 0]));
   const n = (k: string) => byKey.get(k) ?? 0;
   const i = spec.inputs;
+  const five = spec.years === 5 && !!i.growthY4Pct && !!i.growthY5Pct;
   const assumptions: Assumptions = {
+    years: five ? 5 : 3,
+    ...(five ? { growthY4Pct: n(i.growthY4Pct!), growthY5Pct: n(i.growthY5Pct!) } : {}),
     daysOpenPerMonth: n(i.daysOpenPerMonth),
     rampStartPct: n(i.rampStartPct),
     rampMonths: n(i.rampMonths),
@@ -200,7 +213,7 @@ const round2 = (n: number) => String(Math.round(n * 100) / 100);
  * note and must be confirmed by the owner. Nothing is invented: no revenue figure, cost or price
  * is ever filled in here.
  */
-export function draftSpec(facts: Map<string, FactLite>, ctx: { owners: number }): { spec: Spec; seeds: FactSeed[] } {
+export function draftSpec(facts: Map<string, FactLite>, ctx: { owners: number; years?: 3 | 5 }): { spec: Spec; seeds: FactSeed[] } {
   const seeds: FactSeed[] = [];
   const has = (k: string) => facts.has(k);
   const known = (k: string) => {
@@ -231,6 +244,12 @@ export function draftSpec(facts: Map<string, FactLite>, ctx: { owners: number })
     rampMonths: need("model.ramp_months", "month sales reach full volume", "months"),
     growthY2Pct: need("model.growth_y2_pct", "sales growth, year 2", "%"),
     growthY3Pct: need("model.growth_y3_pct", "sales growth, year 3", "%"),
+    ...(ctx.years === 5
+      ? {
+          growthY4Pct: need("model.growth_y4_pct", "sales growth, year 4", "%"),
+          growthY5Pct: need("model.growth_y5_pct", "sales growth, year 5", "%"),
+        }
+      : {}),
     wageGrowthPct: "model.wage_growth_pct",
     payrollTaxPct: seed("model.payroll_tax_pct", "employer payroll taxes (% of wages)", "%", "10",
       "Default, not a fact. Employer Social Security and Medicare are 7.65% of wages; state and federal unemployment taxes add to that. Confirm with your accountant."),
@@ -323,7 +342,7 @@ export function draftSpec(facts: Map<string, FactLite>, ctx: { owners: number })
     });
   }
 
-  return { spec: { v: 1, inputs, uses, loans, equity, streams, staff, expenses }, seeds };
+  return { spec: { v: 1, ...(ctx.years === 5 ? { years: 5 as const } : {}), inputs, uses, loans, equity, streams, staff, expenses }, seeds };
 }
 
 /** Fact keys a spec references (to find model facts that are no longer used). */

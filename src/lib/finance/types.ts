@@ -4,7 +4,9 @@
  * by spec.ts, which binds every input to a Fact.
  */
 
-export const HORIZON = 36; // months: year 1 monthly, years 2–3 monthly with annual roll-ups
+export const HORIZON = 36; // default months: year 1 monthly, years 2–3 monthly with annual roll-ups
+/** Months modeled: 3 years for lending plans, 5 for investor forecasts. */
+export const horizonOf = (a: Pick<Assumptions, "years">) => (a.years ?? 3) * 12;
 export const WEEKS_PER_MONTH = 52 / 12;
 
 export type UseCategory = "fixed_asset" | "inventory" | "deposit" | "preopening" | "working_capital";
@@ -21,11 +23,15 @@ export const USE_CATEGORY_LABEL: Record<UseCategory, string> = {
 };
 
 export interface Assumptions {
+  /** Years modeled: 3 (lending) or 5 (investor). Defaults to 3. */
+  years?: 3 | 5;
   daysOpenPerMonth: number;
   rampStartPct: number; // % of full volume in month 1
   rampMonths: number; // month in which volume reaches 100%
   growthY2Pct: number; // volume growth, year 2 over year 1
   growthY3Pct: number;
+  growthY4Pct?: number; // 5-year forecasts only
+  growthY5Pct?: number;
   wageGrowthPct: number; // per year
   payrollTaxPct: number; // employer taxes on wages
   taxRatePct: number; // entity-level income tax (0 for pass-through)
@@ -38,7 +44,7 @@ export interface Assumptions {
   expenses: { id: string; label: string; kind: ExpenseKind; amount: number; escalationPct: number }[];
 }
 
-export type Series = number[]; // length HORIZON, index 0 = month 1
+export type Series = number[]; // one value per month modeled, index 0 = month 1
 
 export interface LoanSchedule {
   id: string;
@@ -99,7 +105,7 @@ export interface Outputs {
     endingCash: Series;
   };
   loans: LoanSchedule[];
-  annual: AnnualRow[]; // 3 entries
+  annual: AnnualRow[]; // one entry per year modeled (3 or 5)
   breakEven: {
     grossMarginPct: number;
     fixedCostsMonthly: number; // payroll + taxes + operating expenses + depreciation + interest, year-1 average

@@ -65,7 +65,6 @@ export async function createPlan(_prev: IntakeState, formData: FormData): Promis
   const parsed = Intake.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { errors: z.flattenError(parsed.error).fieldErrors };
   const d = parsed.data;
-  if (d.track === "INVESTOR") return { message: "The investor track arrives in a later version. Choose the bank / SBA loan plan for now." };
 
   const planId = await withTenant(user.orgId, async () => {
     const business = await prisma.business.create({

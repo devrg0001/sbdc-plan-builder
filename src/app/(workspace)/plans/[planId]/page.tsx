@@ -13,8 +13,15 @@ export default async function PlanWorkspacePage({ params }: PageProps<"/plans/[p
   const plan = await getWorkspace(user, planId);
   if (user.role !== "OWNER") await audit(user, "plan.view", "plan", plan.id);
 
-  const [docs, chat, model] = await withTenant(user.orgId, () =>
-    Promise.all([listDocuments(user, plan.id), transcript(plan.id), prisma.financialModel.findFirst({ where: { planId: plan.id }, orderBy: { version: "desc" }, select: { approvedAt: true } })]),
+  const [docs, chat, model, citations, competitors, openComments] = await withTenant(user.orgId, () =>
+    Promise.all([
+      listDocuments(user, plan.id),
+      transcript(plan.id),
+      prisma.financialModel.findFirst({ where: { planId: plan.id }, orderBy: { version: "desc" }, select: { approvedAt: true } }),
+      prisma.citation.findMany({ where: { planId: plan.id }, orderBy: { retrievedAt: "asc" }, select: { id: true, title: true, url: true, publisher: true } }),
+      prisma.competitor.findMany({ where: { planId: plan.id }, select: { confirmed: true } }),
+      prisma.comment.count({ where: { planId: plan.id, resolved: false } }),
+    ]),
   );
   const modelNeeded = plan.facts.filter((f) => f.key.startsWith("model.") && f.status === "NEEDED").length;
   const status = new Map(plan.items.map((i) => [i.itemId, i]));
@@ -50,7 +57,10 @@ export default async function PlanWorkspacePage({ params }: PageProps<"/plans/[p
     transcript: chat,
     readOnly: user.role !== "OWNER",
     advisorReady: advisorConfigured(),
+    citations: citations.map((c, i) => ({ id: c.id, n: i + 1, title: c.title ?? c.publisher ?? c.url, url: c.url })),
+    research: { sources: citations.length, competitorsProposed: competitors.filter((c) => !c.confirmed).length, competitorsConfirmed: competitors.filter((c) => c.confirmed).length },
     financials: { started: Boolean(model), needed: modelNeeded, approved: Boolean(model?.approvedAt) },
+    review: { openComments, status: plan.status },
     documents: {
       total: docs.length,
       toReview: docs.filter((d) => d.status === "NEEDS_REVIEW").length,

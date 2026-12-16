@@ -2,6 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { checksToShow, compute } from "./engine";
 import { resolve, type FactLite, type Spec } from "./spec";
+import { breakEvenTiming, investorTerms } from "./investor";
 
 /**
  * Data access for the financial model that doesn't depend on Next.js, so the advisor tools,
@@ -18,8 +19,10 @@ export async function financialSummary(planId: string) {
   const model = await prisma.financialModel.findFirst({ where: { planId }, orderBy: { version: "desc" } });
   if (!model) return { status: "not_started", note: "The owner hasn't opened the Financials page yet. Suggest they do; the model is drafted from the plan's facts." };
   const spec = model.assumptions as unknown as Spec;
-  const resolved = resolve(spec, await factsOf(planId));
+  const facts = await factsOf(planId);
+  const resolved = resolve(spec, facts);
   const o = compute(resolved.assumptions);
+  const plan = await prisma.plan.findUniqueOrThrow({ where: { id: planId }, select: { track: true } });
   const r0 = (n: number | null) => (n === null ? null : Math.round(n));
   return {
     status: resolved.missing.length ? "incomplete" : model.approvedAt ? "approved" : "complete_not_approved",
@@ -32,5 +35,23 @@ export async function financialSummary(planId: string) {
     break_even_sales_per_month: r0(o.breakEven.revenueMonthly),
     lowest_cash: { amount: r0(o.stats.lowestCash), month: o.stats.lowestCashMonth },
     checks: checksToShow(o.checks, resolved.missing.length).map((c) => `${c.level}: ${c.message}`),
+    ...(plan.track === "INVESTOR" ? { investor: investorBlock(facts, o) } : {}),
+  };
+}
+
+function investorBlock(facts: Map<string, FactLite>, o: ReturnType<typeof compute>) {
+  const t = investorTerms(facts);
+  const be = breakEvenTiming(o);
+  return {
+    raise: t.raise,
+    pre_money_valuation: t.preMoney,
+    post_money_valuation: t.postMoney,
+    equity_offered_pct: t.equityPct,
+    derived: Object.entries(t.derived).filter(([, v]) => v).map(([k]) => k),
+    instrument: t.instrument,
+    funding_to_date: { founder_cash: t.founderCash, founder_noncash: t.founderNonCash, outside: t.outsideToDate, total: t.fundingToDate },
+    break_even: { profitable_from_month: be.profitMonth, cash_flow_positive_from_month: be.cashFlowMonth, note: "Months count from the first month of sales; null means not within the forecast." },
+    problems: t.problems,
+    missing: t.missing,
   };
 }

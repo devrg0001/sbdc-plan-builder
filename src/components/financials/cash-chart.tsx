@@ -30,7 +30,7 @@ export function CashChart({ values }: { values: number[] }) {
         {negative >= 0 ? (
           <span className="text-xs font-medium text-warn">▲ Runs below $0 in month {negative + 1}</span>
         ) : (
-          <span className="text-xs text-muted">Stays above $0 for all 36 months</span>
+          <span className="text-xs text-muted">Stays above $0 for all {values.length} months</span>
         )}
       </figcaption>
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={`Cash on hand by month, from ${usd(values[0])} in month 1 to ${usd(values[values.length - 1])} in month ${values.length}`} onMouseLeave={() => setHover(null)}>
@@ -40,10 +40,10 @@ export function CashChart({ values }: { values: number[] }) {
             <text x={L - 8} y={y(t) + 4} textAnchor="end" className="fill-muted text-[11px] tabular-nums">{usdShort(t)}</text>
           </g>
         ))}
-        {[12, 24].map((m) => (
+        {Array.from({ length: values.length / 12 - 1 }, (_, k) => (k + 1) * 12).map((m) => (
           <line key={m} x1={(x(m - 1) + x(m)) / 2} x2={(x(m - 1) + x(m)) / 2} y1={T} y2={H - B} stroke="var(--color-line)" strokeDasharray="3 3" />
         ))}
-        {[1, 2, 3].map((yr) => (
+        {Array.from({ length: Math.ceil(values.length / 12) }, (_, k) => k + 1).map((yr) => (
           <text key={yr} x={x((yr - 1) * 12 + 5.5)} y={H - 8} textAnchor="middle" className="fill-muted text-[11px]">Year {yr}</text>
         ))}
         <path d={area} fill="var(--color-ink)" opacity={0.06} />

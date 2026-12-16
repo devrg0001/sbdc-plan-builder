@@ -5,7 +5,8 @@ import { prisma } from "@/lib/db";
 import { audit, businessScope, planScope, type SessionUser } from "@/lib/dal";
 import { blobStore, newStorageKey } from "@/lib/storage";
 import { enqueue } from "@/lib/jobs";
-import { countPages, MAX_UPLOAD_BYTES, sniffMime, UnreadableFile } from "@/lib/extraction/files";
+import { countPages, isTextual, MAX_UPLOAD_BYTES, sniffMime, UnreadableFile } from "@/lib/extraction/files";
+import { documentText } from "@/lib/extraction/convert";
 import { isDocType, sameValue, suggestFacts, suggestPerson, type Check, type DocType, type ExtractionData } from "@/lib/extraction/doc-types";
 import { FACT_KEY_RE } from "@/lib/facts";
 import { savePeople, upsertFacts } from "@/lib/plan-service";
@@ -36,11 +37,13 @@ export async function uploadDocument(user: SessionUser, planId: string, file: { 
   const { bytes } = file;
   if (bytes.length === 0) throw new UploadRejected("That file is empty.");
   if (bytes.length > MAX_UPLOAD_BYTES) throw new UploadRejected("Files can be up to 25 MB.");
-  const mime = sniffMime(bytes);
-  if (!mime) throw new UploadRejected("Upload a PDF or a photo (PNG, JPEG or WebP). For Word or Excel files, save them as PDF first.");
-  let pageCount: number;
+  const mime = await sniffMime(bytes);
+  if (!mime) throw new UploadRejected("Upload a PDF, a photo (PNG, JPEG or WebP), a Word file (.docx), an Excel file (.xlsx) or a CSV. Older .doc and .xls files: save them in the newer format or as PDF first.");
+  let pageCount: number | null;
   try {
     pageCount = await countPages(bytes, mime);
+    // Converting now rejects unreadable or oversized files at upload rather than in the worker.
+    if (isTextual(mime)) await documentText(bytes, mime);
   } catch (e) {
     if (e instanceof UnreadableFile) throw new UploadRejected(e.message);
     throw e;
@@ -64,7 +67,7 @@ export async function uploadDocument(user: SessionUser, planId: string, file: { 
       declaredType: isDocType(file.declaredType) ? file.declaredType : null,
       pageCount,
       status: "PROCESSING",
-      pages: { create: Array.from({ length: pageCount }, (_, i) => ({ pageNumber: i + 1 })) },
+      pages: { create: Array.from({ length: pageCount ?? 0 }, (_, i) => ({ pageNumber: i + 1 })) },
     },
   });
   await enqueue(plan.business.orgId, "extract_document", { documentId: doc.id, planId });

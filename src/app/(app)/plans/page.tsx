@@ -1,11 +1,13 @@
 import Link from "next/link";
-import { getSessionUser, listPlans } from "@/lib/dal";
+import { getOrg, getSessionUser, listPlans } from "@/lib/dal";
+import { DeleteData } from "@/components/plans/delete-data";
 import { computeProgress } from "@/lib/progress";
 import { Card, PageHeader, ProgressBar, Badge, STAGE_LABEL, TRACK_LABEL } from "@/components/ui";
 
 export default async function PlansPage() {
   const user = await getSessionUser();
-  const plans = await listPlans(user);
+  const [plans, org] = await Promise.all([listPlans(user), getOrg(user)]);
+  const businesses = [...new Map(plans.map((p) => [p.business.id, { id: p.business.id, name: p.business.name }])).values()];
 
   return (
     <>
@@ -48,6 +50,7 @@ export default async function PlansPage() {
           );
         })}
       </div>
+      {user.role === "OWNER" && user.email && <DeleteData businesses={businesses} email={user.email} retentionDays={org.retentionDays} />}
     </>
   );
 }
