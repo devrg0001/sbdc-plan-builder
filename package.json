@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "worker": "NODE_OPTIONS=--conditions=react-server tsx scripts/worker.mts",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
@@ -12,6 +13,8 @@
     "db:seed": "prisma db seed",
     "db:reset": "prisma migrate reset --force",
     "test": "vitest run",
+    "rls:check": "NODE_OPTIONS=--conditions=react-server tsx scripts/rls-check.mts",
+    "samples": "tsx scripts/make-samples.mts",
     "typecheck": "next typegen && tsc --noEmit",
     "postinstall": "prisma generate"
   },
@@ -23,6 +26,7 @@
     "next": "16.5.2",
     "next-auth": "^5.0.0-beta.32",
     "nodemailer": "^8.0.11",
+    "pdf-lib": "^1.17.1",
     "pg": "^8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",

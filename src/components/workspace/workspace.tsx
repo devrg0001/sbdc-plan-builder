@@ -26,6 +26,20 @@ export function Workspace(p: WorkspaceProps) {
           <div className="mt-3 flex justify-between text-xs"><span className="font-medium">{overall.percent}% complete</span><span className="text-muted">{overall.confirmed}/{overall.total}</span></div>
           <ProgressBar percent={overall.percent} className="mt-1.5" />
           {needed > 0 && <p className="mt-2.5 text-xs text-warn">{needed} detail{needed > 1 ? "s" : ""} waiting on you</p>}
+          <Link href={`/plans/${p.planId}/documents`} className="mt-3 flex items-center justify-between rounded-lg border border-line bg-paper/50 px-2.5 py-2 text-sm hover:bg-paper">
+            <span className="font-medium">Documents</span>
+            <span className="text-xs text-muted">
+              {p.documents.toReview > 0 ? (
+                <span className="font-medium text-warn">{p.documents.toReview} to review</span>
+              ) : p.documents.processing > 0 ? (
+                "Reading…"
+              ) : p.documents.total > 0 ? (
+                `${p.documents.total} uploaded`
+              ) : (
+                "Upload"
+              )}
+            </span>
+          </Link>
         </div>
         <nav className="min-h-0 flex-1 overflow-y-auto p-2">
           {owned.map((s, i) => {

@@ -6,7 +6,7 @@
 // Needs ANTHROPIC_API_KEY. Creates its own fictional business; deletes it afterwards unless --keep.
 import "dotenv/config";
 import Anthropic from "@anthropic-ai/sdk";
-import { prisma } from "@/lib/db";
+import { prisma, helperDb, enterTenantForScript } from "@/lib/db";
 import { createPlanFromTemplate } from "@/rubric/instantiate";
 import { runTurn, transcript, ADVISOR_MODEL, type AdvisorEvent } from "@/lib/advisor/engine";
 import { approveSection, loadPlanState, type DraftDoc } from "@/lib/plan-service";
@@ -39,11 +39,12 @@ Answer like a real, busy small-business owner: conversational, 1–5 sentences, 
 
 const client = new Anthropic();
 const org = await prisma.organization.findUniqueOrThrow({ where: { slug: "demo-sbdc" } });
+enterTenantForScript(org.id); // row-level security: everything below runs as this organization
 const owner = await prisma.user.findUniqueOrThrow({ where: { email: "owner@demo-sbdc.test" } });
 const biz = await prisma.business.create({
   data: { orgId: org.id, name: "Harbor Light Coffee Roasters (simulation)", stage: "STARTUP", industry: "Coffee shop and small-batch roastery", naicsCode: "722515", naicsTitle: "Snack and Nonalcoholic Beverage Bars", city: "Bethlehem", state: "PA", legalForm: "LLC", members: { create: { userId: owner.id } } },
 });
-const plan = await createPlanFromTemplate(prisma, biz.id, "LENDING");
+const plan = await createPlanFromTemplate(helperDb(), biz.id, "LENDING");
 await prisma.fact.create({ data: { planId: plan.id, key: "business.name", label: "business name", value: "Harbor Light Coffee Roasters LLC", status: "CONFIRMED", source: "OWNER" } });
 console.log(`plan ${plan.id}\n`);
 

@@ -465,15 +465,47 @@ model Document {
   /// Storage key (encrypted object). Never exposed directly; served via signed URL.
   storageKey  String         @unique
   sha256      String
-  /// Classified type, e.g. "schedule_c", "pnl", "balance_sheet", "bank_statement", "lease", "resume".
+  /// Classified type: see src/lib/extraction/doc-types.ts (income_statement, balance_sheet,
+  /// bank_statement, lease, quote, resume, other).
   docType     String?
+  /// What the owner said it was at upload (null = "not sure"); classification is skipped when set.
+  declaredType String?
   status      DocumentStatus @default(UPLOADED)
   pageCount   Int?
+  /// Owner-facing reason when status is FAILED.
+  error       String?
   createdAt   DateTime       @default(now())
 
   business    Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
   pages       DocumentPage[]
   extractions Extraction[]
+
+  @@index([businessId, createdAt])
+}
+
+enum JobStatus {
+  QUEUED
+  RUNNING
+  DONE
+  FAILED
+}
+
+/// Minimal Postgres job queue (claimed with FOR UPDATE SKIP LOCKED by the worker).
+model Job {
+  id        String    @id @default(cuid())
+  /// Tenant the job runs for; the worker sets it as the RLS context.
+  orgId     String
+  type      String
+  payload   Json
+  status    JobStatus @default(QUEUED)
+  attempts  Int       @default(0)
+  runAt     DateTime  @default(now())
+  lockedAt  DateTime?
+  error     String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([status, runAt])
 }
 
 model DocumentPage {

@@ -55,7 +55,7 @@ export function buildStateNote(state: PlanState): string {
   const known = state.facts.filter((f) => f.status === "CONFIRMED" || f.status === "PROPOSED");
   lines.push("Known facts (key = value [status]):");
   if (!known.length) lines.push("(none yet)");
-  for (const f of known) lines.push(`${f.key} = ${formatFactValue(f) || JSON.stringify(f.value)} [${f.status.toLowerCase()}]`);
+  for (const f of known) lines.push(`${f.key} = ${formatFactValue(f) || JSON.stringify(f.value)} [${f.status.toLowerCase()}${f.source === "DOCUMENT" ? ", from an uploaded document" : ""}]`);
   const needed = state.facts.filter((f) => f.status === "NEEDED");
   if (needed.length) {
     lines.push("");

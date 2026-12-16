@@ -7,7 +7,7 @@ import type { Track } from "@/generated/prisma/enums";
 const ROOT = path.join(process.cwd(), "src", "prompts");
 const cache = new Map<string, string>();
 
-function read(rel: string): string | null {
+export function read(rel: string): string | null {
   if (process.env.NODE_ENV === "production" && cache.has(rel)) return cache.get(rel)!;
   const p = path.join(ROOT, rel);
   if (!existsSync(p)) return null;

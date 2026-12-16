@@ -51,4 +51,5 @@ export interface WorkspaceProps {
   transcript: WsMessage[];
   readOnly: boolean;
   advisorReady: boolean;
+  documents: { total: number; toReview: number; processing: number };
 }

@@ -4,6 +4,24 @@ Newest first within each section. Dates are absolute.
 
 ## Decisions
 
+### 2026-12-16 (Stage 4)
+- **Own job queue, not pg-boss.** A `Job` table claimed with `FOR UPDATE SKIP LOCKED` (`src/lib/jobs.ts`), run by a separate worker process (`npm run worker`). pg-boss creates and owns its own schema, which clashes with the locked-down app role under RLS, and one job type doesn't need its features. 3 attempts, backoff of 30 s then 60 s, stale locks requeued. Errors are either retryable (API or network) or permanent (unreadable file); owners see a plain message.
+- **Postgres row-level security is on** as a backstop to the DAL. There are two roles: the app connects as `sbdc_app` (`DATABASE_URL`: no superuser, no BYPASSRLS), and migrations, the seed and the worker's queue claim use `sbdc` (`DATABASE_ADMIN_URL`). Each tenant table has ENABLE + FORCE RLS and a `tenant_isolation` policy that filters on `app.org_id`. Code sets that value through `withTenant(orgId, fn)`: an AsyncLocalStorage plus a Prisma query hook that wraps each operation in a transaction starting with `set_config('app.org_id', …, true)`. With no tenant set, a query sees no rows. Exempt tables: `User`, `AuditLog`, `Organization`, the auth tables and `DevMail`. **Any new table holding tenant data needs RLS and a policy.** `npm run rls:check` (32 checks) fails if a table with a `planId`/`businessId`/`documentId`/`orgId` column doesn't have RLS enabled and forced. A table with RLS on but no policy fails closed: the app sees no rows.
+- **RLS pitfalls found in the demo** (each now has a check or a comment):
+  1. Prisma queries are lazy. A query returned un-awaited from `withTenant` runs after the context has ended and sees nothing. `withTenant` therefore awaits inside the context.
+  2. The tenant store must be a `globalThis` singleton, because Next bundles route handlers and pages separately.
+  3. Timestamps are stored as UTC without a time zone, so raw SQL must compare against `now() AT TIME ZONE 'UTC'`. Otherwise jobs never come due on a non-UTC machine.
+- **Known warning:** pg prints a deprecation ("client.query() when the client is already executing a query") because of the batch transaction RLS uses. It is harmless, and Prisma's adapter will need to address it before pg 9.
+- **Encrypted storage.** Envelope encryption: each file gets a random data key (AES-256-GCM), and that key is wrapped with `FILE_ENCRYPTION_KEY`. Blobs are written to `.data/files` with modes 0700 for folders and 0600 for files. The format is versioned (`SBDC1` header), so the key can be rotated later. Production uses S3 (SSE-KMS) behind the same `BlobStore` interface; that is deferred until hosting is chosen (`STORAGE_DRIVER=s3` throws until then).
+- **Signed links.** Documents are never served from a public path. `/api/documents/:id/file` needs an HMAC link (key derived from `AUTH_SECRET` via HKDF) bound to the document, the user and an expiry 5 minutes out. It also rechecks scope. The response is `no-store` + `nosniff`, and every view is written to `AuditLog` (`document.view`).
+- **Uploads:** the file type is detected from its bytes (PDF/PNG/JPEG/WebP), with a 25 MB / 100-page limit. Encrypted or broken PDFs are rejected up front. Duplicates are detected by sha256 per business.
+- **Extraction:** if the owner chose "let us figure it out", a cheap classification call runs first (effort low); a declared type skips it. A typed extraction follows: structured output with a Zod schema per document type, adaptive thinking, effort medium, and the PDF sent as a document block. **Every field carries the page it came from** as part of the schema, so the review screen can jump the viewer to it. Extractions record their prompt version.
+- **Never trust the model's arithmetic:** code checks sums and equalities (revenue lines vs total, gross profit, net income, assets = liabilities + equity, quote lines vs total, bank balance roll-forward, page numbers in range), with a $1 tolerance. In the demo it flagged a build-out estimate whose lines total $61,400 against a printed $62,000.
+- **Review before anything enters the plan.** Extracted values become fact *suggestions*. The owner ticks, edits or unticks each one next to the source page, and only confirmed rows are written. Unchanged values are saved with source `DOCUMENT` and a link to the page; edited ones with source `OWNER`. A suggestion that differs from a fact the plan already has shows the old value. A quote total that matches an existing dollar figure is pre-linked to it, and the owner can pick another figure or make a new one. Résumés become a person entry with a chosen role.
+- **Masking:** SSNs and EINs in extracted text are masked before they are stored (`maskDeep`).
+- **The advisor knows about documents:** the plan-state note marks facts that came from an uploaded document, and the prompt suggests uploads where a document beats typing.
+- **Dev logs stay out of the project root.** A log file in the root made Turbopack reload in a loop (20,000+ requests). The worker logs to `.data/logs/`, which is gitignored.
+
 ### 2026-12-16 (Stage 3)
 - **Advisor loop:** a hand-written streaming tool loop (`src/lib/advisor/engine.ts`) rather than the SDK tool runner. Every assistant message and tool result has to be persisted verbatim (thinking included) between HTTP requests, tool calls write to the DB inside the plan's scope, and the UI needs typed activity events. Model `claude-opus-5-5`, adaptive thinking, effort `medium`, prompt caching, at most 10 tool rounds per turn, one turn in flight per plan.
 - **Server-side fallbacks are on** (`fallbacks: "default"`). If the primary model declines a request, the API retries on its fallback model, and we store the reply as usual.
@@ -19,7 +37,7 @@ Newest first within each section. Dates are absolute.
 - **Investor intake is disabled** until stage 8.
 
 ### 2026-12-16 (Stage 2)
-- **Stack:** Next.js 16.5 (App Router, TypeScript), Postgres + Prisma 7.10, Auth.js v5 (beta.32: the App Router line; v4 is legacy). Job queue (pg-boss) arrives with the first background job in stage 4.
+- **Stack:** Next.js 16.5 (App Router, TypeScript), Postgres + Prisma 7.10, Auth.js v5 (beta.32: the App Router line; v4 is legacy). (Job queue: see Stage 4, our own instead of pg-boss.)
 - **Auth:** magic-link email plus optional Google (enabled only when `AUTH_GOOGLE_*` is set). Sessions are database sessions (revocable, 8-hour max). Roles are stored on `User` in our DB, one role per user. Self-registered users join `DEFAULT_ORG_SLUG` as **OWNER**; only an admin can promote someone to counselor or admin, and admins can't change their own role.
 - **Dev email:** with `EMAIL_SERVER` unset, sign-in links go to a `DevMail` table shown at `/dev/mailbox`. That page 404s in production, and production refuses to send without SMTP.
 - **No Docker on this Mac:** dev Postgres runs through `embedded-postgres` (real Postgres binaries installed from npm into `node_modules`) on port 5433. Production uses any Postgres via `DATABASE_URL`. Hosting is deliberately undecided; nothing so far is host-specific.
@@ -44,8 +62,9 @@ The owner stressed that the generated deck must look **far more polished and pro
 - The same standard applies to the DOCX/PDF plan (Stage 6): typography and tables a loan officer takes seriously.
 
 ## Deferred / known gaps
-- **Postgres row-level security:** PLAN.md calls for RLS as a backstop to the DAL. It isn't implemented yet, because it needs per-request `SET LOCAL` of the user's org and role inside a transaction, which affects how every query is issued. Planned alongside stage 4 (documents) and before any real data. Until then, isolation rests on the DAL alone, with unit tests on the scope rules.
-- **File storage/encryption:** `FILE_ENCRYPTION_KEY` is reserved; the storage interface (local AES-GCM in dev, S3 + KMS in prod, signed URLs) lands in stage 4.
+- **S3 + KMS storage driver:** written when hosting is chosen; local encrypted storage only for now.
+- **Malware scanning of uploads:** not done. Files are never executed or served inline as HTML (they go out as `nosniff` with their detected type only), but add a scanner (e.g. ClamAV) before production.
+- **Scanned/photo documents:** the model reads them, but there is no OCR confidence score; low-quality scans rely on the owner's review.
 - **Long chats:** the history and state notes grow without bound. Add context compaction (or clearing old state notes) before real use.
 - **Financial engine:** drafts never contain totals; projections, break-even and DSCR come in stage 5. In the simulated run, the advisor did sanity-check arithmetic in chat (loan + cash vs listed uses, a $76,600 unexplained gap). It was correct, and the prompt asks for it. In stage 5, give the advisor an engine-backed calculation tool so those checks come from code too.
 - **Simulated run (2026-12-16):** 24 turns, 8 sections drafted and approved, 67 facts confirmed, invention check passed (no confirmed figure the owner didn't say). Fixed afterwards: doubled units ("9 years years"); the prompt now requires one figure per fact.
@@ -59,4 +78,5 @@ The owner stressed that the generated deck must look **far more polished and pro
 - Q5. Include the pitch template's summary-slide topics (Brands & GTM, Pipeline & Infrastructure, IP) as optional slides? Currently seeded as optional items.
 - Q6. Census and BLS API keys (free) are needed by stage 7.
 - Q7. Default data retention? The seed uses 730 days after inactivity as a placeholder.
+- Q8. Tax returns and bank statements go to the Anthropic API for extraction. Does the SBDC need a data-processing agreement (zero data retention) before real client documents are uploaded?
 - ~~Q1. Scoring scale~~: resolved, Met / Partial / Not met.

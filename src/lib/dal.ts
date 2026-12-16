@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { redirect, notFound, forbidden } from "next/navigation";
 import { auth } from "@/auth";
-import { prisma } from "@/lib/db";
+import { prisma, withTenant } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
 import type { Role } from "@/generated/prisma/enums";
 import { planScope, type SessionUser } from "@/lib/scope";
@@ -13,7 +13,8 @@ import { planScope, type SessionUser } from "@/lib/scope";
  *   OWNER     → businesses they are a member of
  *   COUNSELOR → businesses assigned to them
  *   ADMIN     → every business in their organization
- * Always intersected with the user's organization.
+ * Always intersected with the user's organization, and run under that organization's
+ * row-level-security context (withTenant) so Postgres enforces the org boundary as well.
  */
 
 export type { SessionUser } from "@/lib/scope";
@@ -39,11 +40,11 @@ const planListInclude = {
 } satisfies Prisma.PlanInclude;
 
 export async function listPlans(user: SessionUser) {
-  return prisma.plan.findMany({ where: planScope(user), include: planListInclude, orderBy: { lastActivityAt: "desc" } });
+  return withTenant(user.orgId, () => prisma.plan.findMany({ where: planScope(user), include: planListInclude, orderBy: { lastActivityAt: "desc" } }));
 }
 
 export async function getPlan(user: SessionUser, planId: string) {
-  const plan = await prisma.plan.findFirst({
+  const plan = await withTenant(user.orgId, () => prisma.plan.findFirst({
     where: { id: planId, ...planScope(user) },
     include: {
       business: true,
@@ -55,7 +56,7 @@ export async function getPlan(user: SessionUser, planId: string) {
       items: true,
       facts: { where: { status: "NEEDED" } },
     },
-  });
+  }));
   if (!plan) notFound(); // same response whether it doesn't exist or isn't yours
   return plan;
 }
@@ -92,13 +93,13 @@ export async function getOrg(user: SessionUser) {
 export async function requirePlanWrite(planId: string) {
   const user = await getSessionUser();
   if (user.role !== "OWNER") forbidden();
-  const plan = await prisma.plan.findFirst({ where: { id: planId, ...planScope(user) }, select: { id: true } });
+  const plan = await withTenant(user.orgId, () => prisma.plan.findFirst({ where: { id: planId, ...planScope(user) }, select: { id: true } }));
   if (!plan) notFound();
   return user;
 }
 
 export async function getWorkspace(user: SessionUser, planId: string) {
-  const plan = await prisma.plan.findFirst({
+  const plan = await withTenant(user.orgId, () => prisma.plan.findFirst({
     where: { id: planId, ...planScope(user) },
     include: {
       business: true,
@@ -107,7 +108,7 @@ export async function getWorkspace(user: SessionUser, planId: string) {
       facts: { orderBy: { createdAt: "asc" } },
       people: { orderBy: { createdAt: "asc" } },
     },
-  });
+  }));
   if (!plan) notFound();
   return plan;
 }

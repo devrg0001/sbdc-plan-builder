@@ -7,7 +7,9 @@ export default defineConfig({
     path: "prisma/migrations",
     seed: "tsx prisma/seed.ts",
   },
+  // Migrations and seeds run as the admin role (it owns the tables and bypasses RLS);
+  // the app itself connects with the restricted DATABASE_URL.
   datasource: {
-    url: env("DATABASE_URL"),
+    url: process.env.DATABASE_ADMIN_URL ?? env("DATABASE_URL"),
   },
 });

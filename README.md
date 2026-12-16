@@ -14,9 +14,10 @@ Small-business owners build a lender-ready business plan (or an investor profile
 |---|---|---|
 | 1 | Templates read; architecture, data model, screens | ✅ approved |
 | 2 | Scaffold, auth, data model, rubric seed | ✅ done |
-| 3 | Lending interview + drafting | ✅ built; live run needs an API key |
-| 4 | Uploads + extraction | next |
-| 5–10 | Financials, exports, research, investor track, counselor tools, tests | planned |
+| 3 | Lending interview + drafting | ✅ done |
+| 4 | Uploads, extraction, review screen; encrypted storage; Postgres RLS | ✅ done |
+| 5 | Financial model + XLSX export | next |
+| 6–10 | Financials, exports, research, investor track, counselor tools, tests | planned |
 
 ## Requirements
 
@@ -53,11 +54,19 @@ Terminal 2, the first time only:
 npm run db:migrate && npm run db:seed
 ```
 
-Then start the app:
+Then start the app (terminal 2) and the background worker that reads uploaded documents (terminal 3):
 
 ```bash
 npm run dev
 ```
+
+```bash
+npm run worker
+```
+
+Without the worker, uploads stay at "Reading…". To try uploads without real documents, `npm run samples` writes five fictional Harbor Light PDFs (a lease, two quotes, a résumé and a P&L) to `samples/`.
+
+Keep dev-server logs out of the project folder: Turbopack watches it, and a log file there makes it reload in a loop.
 
 Open http://localhost:3000 and sign in with one of the seeded demo accounts. No email is sent locally: the sign-in link appears at **http://localhost:3000/dev/mailbox**.
 
@@ -78,6 +87,9 @@ Any other email you sign in with becomes a new **owner** in the demo center, wit
 | `npm run db:seed` | Seed rubrics (both tracks), the demo center, users and business (idempotent) |
 | `npm run db:reset` | Drop and recreate the dev database, then re-seed |
 | `npm run dev` | Next.js dev server on :3000 |
+| `npm run worker` | Background worker: reads uploaded documents (classification + extraction) |
+| `npm run rls:check` | Proves tenant isolation in the database: the app role can't bypass RLS, every tenant table has RLS forced, and one center can't read or write another's rows |
+| `npm run samples` | Write fictional sample documents to `samples/` |
 | `npm test` | Unit tests (Vitest) |
 | `npm run typecheck` | Generate route types, then run `tsc` |
 | `npm run lint` | ESLint |
@@ -94,19 +106,31 @@ src/
   rubric/              rubric definitions transcribed from /templates (lending.ts, investor.ts) + seeding helpers
   auth.ts              Auth.js: magic link (dev mailbox / SMTP) + optional Google; database sessions
   lib/
-    db.ts              Prisma client (only the DAL and auth import it)
+    db.ts              Prisma clients: `prisma` (app role, RLS) and `adminPrisma`; withTenant()
     dal.ts             data-access layer: every tenant query goes through here
     scope.ts           tenant scoping rules (pure, unit-tested)
     progress.ts        rubric completion math (pure, unit-tested)
+    advisor/           the interview: tool loop, tools, prompts, plan-state note
+    documents.ts       upload, list, review, apply, delete (audited)
+    extraction/        file sniffing, per-type schemas, checks, fact mapping, model calls
+    storage/           envelope-encrypted blob store (local now, S3 later)
+    signed-url.ts      5-minute signed document links
+    jobs.ts            Postgres job queue (SKIP LOCKED)
+  worker/              background worker
+  prompts/             lending interview and extraction prompts (markdown)
   app/
     signin/, dev/mailbox/
     (app)/plans        owner: plan list + rubric progress
     (app)/counselor    counselor: client list
     (app)/admin        admin: users/roles, retention, audit log
-scripts/db.mjs         dev Postgres launcher
+scripts/db.mjs         dev Postgres launcher (also sets up the sbdc_app role)
+scripts/rls-check.mts  database tenant-isolation checks
+samples/               fictional documents for trying uploads
 docs/PLAN.md           approved plan
 ```
 
 ## Environment variables
 
 See [.env.example](.env.example). Secrets stay server-side. The AI interview needs Anthropic credentials, used only by server code: set `ANTHROPIC_API_KEY` in `.env` (create a key at console.anthropic.com), then restart `npm run dev`. Without them the workspace still opens, with the interview disabled. In production, set `EMAIL_SERVER` (an SMTP URL); without it, sign-in fails closed.
+
+The database uses two roles. `DATABASE_URL` is the app role `sbdc_app`, which is subject to row-level security. `DATABASE_ADMIN_URL` is the owner role, used for migrations, the seed and the worker's queue claim. `npm run db` creates the app role locally. `FILE_ENCRYPTION_KEY` encrypts uploaded files at rest; losing it makes them unreadable. `STORAGE_DRIVER=local` stores them in `.data/files` (S3 comes with hosting).

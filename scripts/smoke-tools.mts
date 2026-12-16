@@ -1,7 +1,7 @@
 // Exercises the advisor's tools against the real DB without calling the model.
 // Run: NODE_OPTIONS=--conditions=react-server npx tsx scripts/smoke-tools.ts [--keep]
 import "dotenv/config";
-import { prisma } from "@/lib/db";
+import { prisma, helperDb, enterTenantForScript } from "@/lib/db";
 import { createPlanFromTemplate } from "@/rubric/instantiate";
 import { runTool } from "@/lib/advisor/tools";
 import { approveSection, loadPlanState } from "@/lib/plan-service";
@@ -11,9 +11,10 @@ const keep = process.argv.includes("--keep");
 const ok = (cond: unknown, msg: string) => { if (!cond) { console.error("FAIL:", msg); process.exitCode = 1; } else console.log("ok  ", msg); };
 
 const org = await prisma.organization.findUniqueOrThrow({ where: { slug: "demo-sbdc" } });
+enterTenantForScript(org.id); // row-level security: everything below runs as this organization
 const owner = await prisma.user.findUniqueOrThrow({ where: { email: "owner@demo-sbdc.test" } });
 const biz = await prisma.business.create({ data: { orgId: org.id, name: "Smoke Test Bakery", stage: "STARTUP", industry: "Neighborhood bakery", city: "Easton", state: "PA", legalForm: "LLC", members: { create: { userId: owner.id } } } });
-const plan = await createPlanFromTemplate(prisma, biz.id, "LENDING");
+const plan = await createPlanFromTemplate(helperDb(), biz.id, "LENDING");
 await prisma.plan.update({ where: { id: plan.id }, data: { currentSectionKey: "location_analysis" } });
 
 let r = await runTool(plan.id, "record_facts", { facts: [

@@ -5,7 +5,7 @@ import { z } from "zod";
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { requireRole, audit } from "@/lib/dal";
-import { prisma } from "@/lib/db";
+import { prisma, helperDb, withTenant } from "@/lib/db";
 import { createPlanFromTemplate } from "@/rubric/instantiate";
 import { upsertFacts } from "@/lib/plan-service";
 import { advisorConfigured, ADVISOR_MODEL } from "@/lib/advisor/engine";
@@ -67,30 +67,33 @@ export async function createPlan(_prev: IntakeState, formData: FormData): Promis
   const d = parsed.data;
   if (d.track === "INVESTOR") return { message: "The investor track arrives in a later version. Choose the bank / SBA loan plan for now." };
 
-  const business = await prisma.business.create({
-    data: {
-      orgId: user.orgId,
-      name: d.name,
-      stage: d.stage,
-      industry: d.industry,
-      naicsCode: d.naicsCode || null,
-      naicsTitle: d.naicsCode ? d.naicsTitle || null : null,
-      city: d.city,
-      state: d.state,
-      legalForm: d.legalForm,
-      members: { create: { userId: user.id } },
-    },
+  const planId = await withTenant(user.orgId, async () => {
+    const business = await prisma.business.create({
+      data: {
+        orgId: user.orgId,
+        name: d.name,
+        stage: d.stage,
+        industry: d.industry,
+        naicsCode: d.naicsCode || null,
+        naicsTitle: d.naicsCode ? d.naicsTitle || null : null,
+        city: d.city,
+        state: d.state,
+        legalForm: d.legalForm,
+        members: { create: { userId: user.id } },
+      },
+    });
+    const plan = await createPlanFromTemplate(helperDb(), business.id, d.track);
+    await upsertFacts(
+      plan.id,
+      [
+        { key: "business.name", label: "business name", value: d.name, status: "confirmed" },
+        { key: "business.city_state", label: "city and state", value: `${d.city}, ${d.state}`, status: "confirmed" },
+        ...(d.legalForm !== "UNDECIDED" ? [{ key: "business.legal_form", label: "legal form", value: LEGAL_LABEL[d.legalForm], status: "confirmed" as const }] : []),
+      ],
+      user.id,
+    );
+    await audit(user, "plan.create", "plan", plan.id, { track: d.track });
+    return plan.id;
   });
-  const plan = await createPlanFromTemplate(prisma, business.id, d.track);
-  await upsertFacts(
-    plan.id,
-    [
-      { key: "business.name", label: "business name", value: d.name, status: "confirmed" },
-      { key: "business.city_state", label: "city and state", value: `${d.city}, ${d.state}`, status: "confirmed" },
-      ...(d.legalForm !== "UNDECIDED" ? [{ key: "business.legal_form", label: "legal form", value: LEGAL_LABEL[d.legalForm], status: "confirmed" as const }] : []),
-    ],
-    user.id,
-  );
-  await audit(user, "plan.create", "plan", plan.id, { track: d.track });
-  redirect(`/plans/${plan.id}`);
+  redirect(`/plans/${planId}`);
 }

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { auth } from "@/auth";
-import { prisma } from "@/lib/db";
+import { prisma, withTenant } from "@/lib/db";
 import { planScope } from "@/lib/scope";
 import { runTurn, type AdvisorEvent } from "@/lib/advisor/engine";
 
@@ -17,7 +17,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/plans/[planId]/
   const user = { id: session.user.id, role: session.user.role, orgId: session.user.orgId };
   if (user.role !== "OWNER") return new Response("Only the business owner can talk to the advisor.", { status: 403 });
 
-  const plan = await prisma.plan.findFirst({ where: { id: planId, ...planScope(user) }, select: { id: true } });
+  const plan = await withTenant(user.orgId, () => prisma.plan.findFirst({ where: { id: planId, ...planScope(user) }, select: { id: true } }));
   if (!plan) return new Response("Not found", { status: 404 });
 
   const parsed = Body.safeParse(await req.json().catch(() => null));
@@ -35,7 +35,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/plans/[planId]/
           open = false;
         }
       };
-      await runTurn({ planId, ownerText: parsed.data.message, emit });
+      await withTenant(user.orgId, () => runTurn({ planId, ownerText: parsed.data.message, emit }));
       if (open) controller.close();
     },
   });

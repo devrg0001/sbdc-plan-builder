@@ -1,4 +1,6 @@
 import { getSessionUser, getWorkspace, audit } from "@/lib/dal";
+import { listDocuments } from "@/lib/documents";
+import { withTenant } from "@/lib/db";
 import { transcript, advisorConfigured } from "@/lib/advisor/engine";
 import { Workspace } from "@/components/workspace/workspace";
 import type { DraftDoc } from "@/lib/plan-service";
@@ -10,6 +12,7 @@ export default async function PlanWorkspacePage({ params }: PageProps<"/plans/[p
   const plan = await getWorkspace(user, planId);
   if (user.role !== "OWNER") await audit(user, "plan.view", "plan", plan.id);
 
+  const [docs, chat] = await withTenant(user.orgId, () => Promise.all([listDocuments(user, plan.id), transcript(plan.id)]));
   const status = new Map(plan.items.map((i) => [i.itemId, i]));
   const props: WorkspaceProps = {
     planId: plan.id,
@@ -39,9 +42,14 @@ export default async function PlanWorkspacePage({ params }: PageProps<"/plans/[p
     }),
     facts: plan.facts.map((f) => ({ id: f.id, key: f.key, label: f.label, value: f.value, unit: f.unit, status: f.status, prompt: f.prompt, example: f.example })),
     people: plan.people.map((p) => ({ kind: p.kind, confirmed: p.confirmed })),
-    transcript: await transcript(plan.id),
+    transcript: chat,
     readOnly: user.role !== "OWNER",
     advisorReady: advisorConfigured(),
+    documents: {
+      total: docs.length,
+      toReview: docs.filter((d) => d.status === "NEEDS_REVIEW").length,
+      processing: docs.filter((d) => d.status === "PROCESSING" || d.status === "UPLOADED").length,
+    },
   };
 
   return <Workspace {...props} />;

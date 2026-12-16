@@ -48,6 +48,8 @@ export interface FactInput {
   prompt?: string | null;
   example?: string | null;
   source?: FactSource;
+  /** Page of an uploaded document the value was read from (source DOCUMENT). */
+  documentPageId?: string | null;
 }
 
 export async function upsertFacts(planId: string, inputs: FactInput[], actorId?: string) {
@@ -83,6 +85,7 @@ export async function upsertFacts(planId: string, inputs: FactInput[], actorId?:
       unit: f.unit ?? null,
       status,
       source: f.source ?? "OWNER",
+      documentPageId: f.documentPageId ?? null,
       confirmedAt: status === "CONFIRMED" ? new Date() : null,
       confirmedById: status === "CONFIRMED" ? (actorId ?? null) : null,
     } as const;
