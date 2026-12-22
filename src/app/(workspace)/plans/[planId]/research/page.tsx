@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { PlanNav } from "@/components/plan-nav";
 import { getSessionUser } from "@/lib/dal";
 import { withTenant } from "@/lib/db";
 import { loadResearch, PROVIDER_LABEL } from "@/lib/research-service";
@@ -17,11 +17,11 @@ export default async function ResearchPage({ params }: PageProps<"/plans/[planId
   const decided = facts.filter((f) => f.status === "CONFIRMED");
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto max-w-4xl px-6 py-8">
-        <Link href={`/plans/${planId}`} className="text-sm text-muted hover:text-ink">← Back to the plan</Link>
-        <div className="mt-3">
-          <PageHeader eyebrow={plan.business.name} title="Research" />
+    <div className="bg-grain min-h-0 flex-1 overflow-y-auto">
+      <div className="animate-rise mx-auto max-w-6xl px-6 py-8">
+        <PlanNav planId={planId} businessName={plan.business.name} owner={owner} />
+        <div>
+          <PageHeader title="Research" />
         </div>
         <p className="-mt-5 mb-6 max-w-2xl text-sm leading-6 text-ink-soft">
           Market figures and competitor details come from public data and cited web sources, never from memory. Each one waits here for you to confirm, and every source is listed in your plan&apos;s appendix. Searches never include your name, address, phone, email or tax numbers.

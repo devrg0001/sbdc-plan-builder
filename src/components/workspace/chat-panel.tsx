@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import type { WsMessage } from "./types";
 import { ChatMarkdown } from "./draft-view";
 import { Button, cx } from "@/components/ui";
+import { LogoMark } from "@/components/wordmark";
+import { appendPhrase, MicButton, useDictation } from "@/components/dictation";
 
 type Ev = { type: "text"; delta: string } | { type: "break" } | { type: "activity"; text: string } | { type: "state" } | { type: "error"; message: string } | { type: "done" };
 
@@ -13,6 +15,7 @@ export function ChatPanel({ planId, initial, readOnly, advisorReady }: { planId:
   const [messages, setMessages] = useState<WsMessage[]>(initial);
   const [busy, setBusy] = useState(false);
   const [text, setText] = useState("");
+  const dict = useDictation((phrase) => setText((t) => appendPhrase(t, phrase)));
   // Kept apart from `messages`: the transcript is reloaded from the server after each turn,
   // and a turn's error must survive that until the owner sends again.
   const [lastError, setLastError] = useState<string | null>(null);
@@ -86,16 +89,18 @@ export function ChatPanel({ planId, initial, readOnly, advisorReady }: { planId:
     e?.preventDefault();
     const t = text.trim();
     if (!t) return;
+    if (dict.listening) dict.stop();
     setText("");
     void send(t);
   };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-6">
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-6">
         {messages.length === 0 && (
-          <div className="mx-auto mt-10 max-w-sm text-center">
-            <p className="font-medium">Your plan advisor</p>
+          <div className="mx-auto mt-14 max-w-sm text-center">
+            <LogoMark className="mx-auto h-12 w-12" />
+            <p className="font-display mt-5 text-2xl font-medium">Your plan advisor</p>
             <p className="mt-2 text-sm leading-6 text-muted">
               It works through the SBDC rubric with you one section at a time, asks only for what it can&apos;t look up, and drafts each section for you to review. It will never fill a gap with a guess.
             </p>
@@ -108,15 +113,16 @@ export function ChatPanel({ planId, initial, readOnly, advisorReady }: { planId:
           </div>
         )}
         {messages.map((m) => (
-          <div key={m.id} className={cx("flex", m.who === "owner" ? "justify-end" : "justify-start")}>
-            <div className={cx("max-w-[88%] text-[15px] leading-6", m.who === "owner" ? "rounded-2xl rounded-br-md bg-ink px-4 py-2.5 text-white" : "text-ink")}>
+          <div key={m.id} className={cx("animate-rise flex gap-3", m.who === "owner" ? "justify-end" : "justify-start")}>
+            {m.who === "advisor" && <LogoMark className="mt-0.5 h-7 w-7 shrink-0" />}
+            <div className={cx("max-w-[85%] text-[15px] leading-[1.65]", m.who === "owner" ? "rounded-2xl rounded-br-md bg-ink px-4 py-2.5 text-white shadow-[var(--shadow-button)]" : "min-w-0 rounded-2xl rounded-tl-md border border-line bg-surface px-4 py-3 text-ink shadow-[var(--shadow-card)]")}>
               {m.who === "owner" ? <p className="whitespace-pre-wrap">{m.text}</p> : m.text ? <ChatMarkdown text={m.text} /> : null}
               {m.who === "advisor" && !m.text && !m.error && busy && m === messages.at(-1) && <TypingDots />}
               {m.activities.length > 0 && (
-                <ul className="mt-2 space-y-1">
+                <ul className="mt-3 flex flex-wrap gap-1.5 border-t border-line-soft pt-2.5">
                   {m.activities.map((a, i) => (
-                    <li key={i} className="flex items-center gap-1.5 text-xs text-muted">
-                      <span className="h-1 w-1 rounded-full bg-ok" />
+                    <li key={i} className="inline-flex items-center gap-1.5 rounded-full bg-ok-soft px-2 py-0.5 text-[11px] font-medium text-ok">
+                      <svg viewBox="0 0 12 12" className="h-2.5 w-2.5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="m2.5 6.5 2.5 2 4.5-5" strokeLinecap="round" strokeLinejoin="round" /></svg>
                       {a}
                     </li>
                   ))}
@@ -131,8 +137,8 @@ export function ChatPanel({ planId, initial, readOnly, advisorReady }: { planId:
       </div>
 
       {!readOnly && messages.length > 0 && (
-        <form onSubmit={submit} className="border-t border-line bg-surface p-3">
-          <div className="flex items-end gap-2 rounded-xl border border-line bg-paper/50 p-2 focus-within:border-ink focus-within:ring-2 focus-within:ring-ink/10">
+        <form onSubmit={submit} className="border-t border-line bg-paper px-5 pb-3 pt-3">
+          <div className="flex items-end gap-2 rounded-2xl border border-line bg-surface p-2 shadow-[var(--shadow-card)] transition-shadow focus-within:border-ink/40 focus-within:shadow-[0_0_0_3px_rgba(19,35,58,0.08)]">
             <textarea
               value={text}
               onChange={(e) => setText(e.target.value)}
@@ -141,12 +147,27 @@ export function ChatPanel({ planId, initial, readOnly, advisorReady }: { planId:
               }}
               rows={2}
               placeholder={busy ? "The advisor is replying…" : "Type your answer… (Shift+Enter for a new line)"}
-              className="max-h-40 min-h-[44px] flex-1 resize-none bg-transparent px-2 py-1.5 text-[15px] outline-none placeholder:text-missing"
+              className="max-h-40 min-h-[44px] flex-1 resize-none bg-transparent px-2 py-1.5 text-[15px] outline-none placeholder:text-missing focus-visible:shadow-none"
               disabled={!advisorReady}
             />
-            <Button type="submit" disabled={busy || !text.trim() || !advisorReady} className="h-9">Send</Button>
+            {dict.supported && <MicButton listening={dict.listening} onClick={dict.listening ? dict.stop : dict.start} disabled={!advisorReady} />}
+            <Button type="submit" disabled={busy || !text.trim() || !advisorReady} className="h-9 rounded-xl px-3.5" aria-label="Send">
+              Send
+              <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="M3 8h10M9 4l4 4-4 4" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            </Button>
           </div>
-          <p className="mt-1.5 px-1 text-[11px] text-muted">Don&apos;t share Social Security or EIN numbers; the plan doesn&apos;t need them and they&apos;re masked automatically.</p>
+          {dict.listening ? (
+            <p className="mt-1.5 flex items-center gap-1.5 px-1 text-[12px] text-danger" aria-live="polite">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-danger" />
+              Listening. Talk as long as you like, then press Send.{dict.interim && <span className="truncate text-muted">“{dict.interim}”</span>}
+            </p>
+          ) : dict.error ? (
+            <p className="mt-1.5 px-1 text-[11px] text-warn">{dict.error}</p>
+          ) : (
+            <p className="mt-1.5 px-1 text-[11px] text-muted">
+              Don&apos;t share Social Security or EIN numbers; the plan doesn&apos;t need them and they&apos;re masked automatically.{dict.supported && " The mic turns speech into text in your browser (Chrome does this on Google's servers)."}
+            </p>
+          )}
         </form>
       )}
     </div>

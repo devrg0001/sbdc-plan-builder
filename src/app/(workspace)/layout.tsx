@@ -6,7 +6,7 @@ export default async function WorkspaceLayout({ children }: LayoutProps<"/">) {
   const user = await getSessionUser();
   return (
     <div className="flex h-screen flex-col overflow-hidden">
-      <AppHeader user={user} />
+      <AppHeader user={user} wide />
       {children}
     </div>
   );

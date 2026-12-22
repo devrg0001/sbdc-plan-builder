@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { PlanNav } from "@/components/plan-nav";
 import sharp from "sharp";
 import { getPlan, getSessionUser } from "@/lib/dal";
 import { withTenant } from "@/lib/db";
@@ -41,12 +41,12 @@ export default async function ExportsPage({ params }: PageProps<"/plans/[planId]
   const latestDeck = rows.find((r) => r.kind === "deck_pptx" && r.status === "DONE" && r.previews.length > 0);
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
+    <div className="bg-grain min-h-0 flex-1 overflow-y-auto">
       {busy && <AutoRefresh everyMs={2000} />}
-      <div className="mx-auto max-w-4xl px-6 py-8">
-        <Link href={`/plans/${planId}`} className="text-sm text-muted hover:text-ink">← Back to the plan</Link>
-        <div className="mt-3">
-          <PageHeader eyebrow={plan.business.name} title="Export" />
+      <div className="animate-rise mx-auto max-w-6xl px-6 py-8">
+        <PlanNav planId={planId} businessName={plan.business.name} owner={owner} />
+        <div>
+          <PageHeader title="Export" />
         </div>
         <p className="-mt-5 mb-6 max-w-2xl text-sm leading-6 text-ink-soft">
           Anything not yet confirmed prints as a highlighted <span className="rounded bg-warn-soft px-1 font-medium text-warn">[CONFIRM: …]</span> placeholder, so nothing unverified reaches {plan.track === "INVESTOR" ? "an investor" : "a lender"}. Every file carries a notice that it is a planning aid.

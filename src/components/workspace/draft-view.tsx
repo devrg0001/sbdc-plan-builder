@@ -33,9 +33,9 @@ const docComponents: Components = {
         <span
           title={state === "missing" ? `Needs your input (${key})` : state === "proposed" ? `Suggested — confirm in “Needs your input” (${key})` : `From your answers (${key})`}
           className={cx(
-            "rounded px-1 py-px",
+            "rounded-[4px] px-[3px] py-px [box-decoration-break:clone]",
             state === "confirmed" && "bg-ok-soft/70 text-ink",
-            state === "proposed" && "bg-accent-soft text-[#7a520c] underline decoration-dotted underline-offset-2",
+            state === "proposed" && "bg-accent-soft text-accent-deep underline decoration-dotted underline-offset-2",
             state === "missing" && "bg-warn-soft font-medium text-warn",
           )}
         >

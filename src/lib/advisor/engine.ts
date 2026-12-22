@@ -28,6 +28,8 @@ export interface StoredMessage {
     kind: "owner" | "kickoff" | "state" | "assistant" | "tool_results";
     activities?: string[];
     masked?: number;
+    /** Kickoff only: the owner's quick-start description it carried, shown as their first message. */
+    intro?: string;
     /** Assistant turns: hash of model + system prompt + tools the turn was produced under. */
     binding?: string;
   };
@@ -110,10 +112,14 @@ export async function runTurn(opts: { planId: string; ownerText: string | null; 
     const section = state.currentSectionKey;
 
     if (opts.ownerText === null) {
-      await append(planId, section, {
-        message: { role: "user", content: "(The owner just opened the plan workspace. Greet them briefly, explain in one or two sentences how this works, then start on the current section.)" },
-        meta: { kind: "kickoff" },
-      });
+      // The first time the workspace opens, the owner's own description from the quick start
+      // (typed or dictated) goes in with the kickoff, so the advisor starts from what they said.
+      const first = (await prisma.chatMessage.count({ where: { planId } })) === 0;
+      const intro = first && state.intro ? state.intro : null;
+      const content = intro
+        ? `(The owner just opened the plan workspace. On the start screen they described the business in their own words, typed or spoken; it is quoted below and may be a rambling speech transcript with recognition slips. First record, with your tools, every name, figure, date and term it plainly states as confirmed facts (they are the owner's own words), and the people it mentions. Don't record what it only hints at, or anything the transcript may have misheard; ask about those instead. Then greet them briefly, say in a sentence or two what you took from it, and start on the current section without re-asking what they already told you.)\n\n<owner_intro>\n${intro}\n</owner_intro>`
+        : "(The owner just opened the plan workspace. Greet them briefly, explain in one or two sentences how this works, then start on the current section.)";
+      await append(planId, section, { message: { role: "user", content }, meta: { kind: "kickoff", ...(intro ? { intro } : {}) } });
     } else {
       const { text, masked } = maskIdentifiers(opts.ownerText.slice(0, 8000));
       await append(planId, section, { message: { role: "user", content: text }, meta: { kind: "owner", masked } });
@@ -208,6 +214,7 @@ export async function transcript(planId: string) {
   const out: { id: string; who: "owner" | "advisor"; text: string; activities: string[] }[] = [];
   for (const r of rows) {
     const s = r.content as unknown as StoredMessage;
+    if (s.meta.kind === "kickoff" && s.meta.intro) out.push({ id: r.id, who: "owner", text: s.meta.intro, activities: [] });
     if (s.meta.kind === "owner") out.push({ id: r.id, who: "owner", text: String(s.message.content), activities: [] });
     if (s.meta.kind === "assistant" && Array.isArray(s.message.content)) {
       const text = s.message.content.filter((b) => b.type === "text").map((b) => (b as { text: string }).text).join("\n\n").trim();

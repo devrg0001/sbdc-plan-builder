@@ -9,7 +9,7 @@ const STATUS = {
   REVIEWED: { label: "Reviewed", tone: "ok" },
   ARCHIVED: { label: "Archived", tone: "neutral" },
 } as const;
-import { Card, PageHeader, ProgressBar, Badge, STAGE_LABEL } from "@/components/ui";
+import { Card, PageHeader, ProgressRing, Badge, Stat, STAGE_LABEL } from "@/components/ui";
 
 export default async function CounselorPage() {
   const user = await requireRole("COUNSELOR", "ADMIN");
@@ -17,16 +17,26 @@ export default async function CounselorPage() {
 
   return (
     <>
-      <PageHeader eyebrow={user.role === "ADMIN" ? "Everyone in your center" : "Assigned to you"} title="Clients" />
+      <PageHeader
+        eyebrow={user.role === "ADMIN" ? "Everyone in your center" : "Assigned to you"}
+        title="Clients"
+        description="Open a plan to read it as the owner sees it, or go straight to the review to score rubric items and comment."
+      />
+      <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Stat label="Clients" value={plans.length} />
+        <Stat label="Awaiting review" value={plans.filter((p) => p.status === "SUBMITTED_FOR_REVIEW").length} tone={plans.some((p) => p.status === "SUBMITTED_FOR_REVIEW") ? "warn" : "neutral"} />
+        <Stat label="Open comments" value={plans.reduce((n, p) => n + p._count.comments, 0)} />
+        <Stat label="Reviewed" value={plans.filter((p) => p.status === "REVIEWED").length} tone="ok" />
+      </div>
       <Card className="overflow-hidden">
         <table className="w-full text-sm">
-          <thead className="border-b border-line bg-paper/60 text-left text-xs uppercase tracking-wider text-muted">
+          <thead className="border-b border-line bg-paper/60 text-left text-[11px] uppercase tracking-[0.1em] text-muted">
             <tr>
               <th className="px-5 py-3 font-medium">Business</th>
               <th className="px-5 py-3 font-medium">Owner</th>
               <th className="px-5 py-3 font-medium">Track</th>
-              <th className="w-56 px-5 py-3 font-medium">Rubric completion</th>
-              <th className="px-5 py-3 font-medium">Open placeholders</th>
+              <th className="px-5 py-3 font-medium">Completion</th>
+              <th className="px-5 py-3 font-medium">Placeholders</th>
               <th className="px-5 py-3 font-medium">Review</th>
               <th className="px-5 py-3 font-medium">Last activity</th>
             </tr>
@@ -39,16 +49,22 @@ export default async function CounselorPage() {
               const prog = computeProgress(p.items.map((i) => ({ status: i.status, optional: i.item.optional, output: i.item.section.output })));
               const owner = p.business.members[0]?.user;
               return (
-                <tr key={p.id} className="border-b border-line last:border-0 hover:bg-paper/50">
+                <tr key={p.id} className="border-b border-line-soft transition-colors last:border-0 hover:bg-paper/60">
                   <td className="px-5 py-4">
-                    <Link href={`/plans/${p.id}`} className="font-medium text-ink hover:underline">{p.business.name}</Link>
-                    <p className="text-xs text-muted">{STAGE_LABEL[p.business.stage]}</p>
+                    <div className="flex items-center gap-3">
+                      <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg text-xs font-semibold ${p.track === "LENDING" ? "bg-ink text-white" : "bg-accent-soft text-accent-deep"}`}>
+                        {p.business.name.split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase()}
+                      </span>
+                      <div className="min-w-0">
+                        <Link href={`/plans/${p.id}`} className="font-medium text-ink hover:underline">{p.business.name}</Link>
+                        <p className="text-xs text-muted">{STAGE_LABEL[p.business.stage]}</p>
+                      </div>
+                    </div>
                   </td>
                   <td className="px-5 py-4 text-ink-soft">{owner?.name ?? owner?.email ?? "—"}</td>
                   <td className="px-5 py-4"><Badge tone={p.track === "LENDING" ? "neutral" : "accent"}>{p.track === "LENDING" ? "Lending" : "Investor"}</Badge></td>
                   <td className="px-5 py-4">
-                    <div className="mb-1 text-xs text-muted">{prog.percent}%</div>
-                    <ProgressBar percent={prog.percent} />
+                    <ProgressRing percent={prog.percent} size={40} stroke={4} />
                   </td>
                   <td className="px-5 py-4">{p.facts.length > 0 ? <Badge tone="warn">{p.facts.length}</Badge> : <span className="text-muted">0</span>}</td>
                   <td className="px-5 py-4">
@@ -60,7 +76,7 @@ export default async function CounselorPage() {
                       </p>
                     </Link>
                   </td>
-                  <td className="px-5 py-4 text-ink-soft">{p.lastActivityAt.toLocaleDateString()}</td>
+                  <td className="px-5 py-4 whitespace-nowrap text-ink-soft">{p.lastActivityAt.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</td>
                 </tr>
               );
             })}

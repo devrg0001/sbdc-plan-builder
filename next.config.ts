@@ -4,8 +4,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   // Enables forbidden() → 403 for role checks.
   experimental: { authInterrupts: true },
-  // Keep the dev-tools badge from covering the workspace panels.
-  devIndicators: { position: "bottom-right" },
+  // The dev-tools badge covers the workspace panels; errors still show as an overlay.
+  devIndicators: false,
   turbopack: {
     rules: {
       "*.css": {

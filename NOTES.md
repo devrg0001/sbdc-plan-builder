@@ -101,6 +101,36 @@ The owner stressed that the generated deck must look **far more polished and pro
 - **Visual QA loop:** render every slide to PNG and inspect it for overflow, overlap, alignment and contrast before calling the deck done. Compare against a quality reference (a professional investor deck), not against the template.
 - The same standard applies to the DOCX/PDF plan (Stage 6): typography and tables a loan officer takes seriously.
 
+### Visual design (December 2026)
+- Same palette as before (navy ink, warm paper, one amber accent), extended with `ink-deep`, `paper-deep`, `line-soft`, `accent-deep` and `danger` tokens. All the old hard-coded hex colours were replaced with these tokens.
+- Page titles use **Fraunces** (a display serif, via next/font) and everything else stays Geist. The serif gives the documents an "editorial / financial" feel without hurting how easily the UI reads.
+- Shared components:
+  - in `ui.tsx`: `Stat`, `ProgressRing`, badges with an optional dot, and a `PageHeader` description
+  - `PlanNav`: breadcrumb plus tabs on every plan sub-page
+  - `NavLinks`: active state in the header
+  - a new SVG logo mark (`wordmark.tsx`)
+- Every plan sub-page now shares one width, so the tabs don't jump when you switch pages.
+- Deleting data is behind a "Delete data" disclosure on the plans page. The typed confirmation is unchanged.
+- The Next.js dev indicator is turned off (`devIndicators: false`) because it covered the workspace panels. Build errors still show as an overlay.
+
+### Quick start and voice (2026-12-17)
+- **Flow:** describe or upload → review → create. Nothing is saved until the owner presses Create. The quick-start API (`/api/quickstart`) reads the files to pull out the basics but doesn't store them. The browser uploads the same files to the plan afterwards, where they're encrypted and go through normal extraction.
+- **Never invent facts:**
+  - The web lookup must cite a page for every detail; uncited lines are dropped in code (`parseLookup`).
+  - Only a fixed list of fact keys can be filled (`DETAIL_KEYS`).
+  - Web details are suggestions until the owner marks them Correct, and they keep the page as a Citation.
+  - Details from the owner's own words start as Correct; details from files or the web start as "Check later".
+- **Personal data:**
+  - The search query is the business name plus city and state, run through the same identifier guard as all research (`checkQuery`). Nothing typed, said or uploaded goes into a search.
+  - The lookup prompt forbids anything about the owner or private people.
+  - SSNs/EINs are masked in the text sent for reading, in what comes back, and in the stored intro.
+  - A business named after its owner ("Maria Lopez Photography") is still searched by that name, because it's the public business name.
+- **Voice:** uses the browser's Web Speech API, so we never receive audio, only text, which is then handled like typed text. Some browsers (Chrome) send the audio to their maker's speech service; a notice under each mic says so. Firefox has no support, so the mic is hidden there. Server-side transcription would avoid the browser vendor, but it means sending and storing audio and picking a provider, so it's left as an open question (Q11).
+- **Intro to the advisor:** stored on `Plan.intro` (new column). The first kickoff includes it, with instructions to record only what it plainly states, as confirmed facts (the owner's own words), and to ask about anything that may have been misheard. The chat shows it as the owner's first message.
+- **Limits:** 20 quick-start reads per owner per hour (counted from the audit log); up to 5 files of 25 MB each. Each read is audited (`quickstart.read`), including the search query and whether the business was found.
+- **Advisor fix found while testing:** the API began rejecting the advisor's tools with 400 "compiled grammar is too large". `save_people` is no longer `strict` (its input is still checked with zod), which brings the grammar back under the limit. Before this fix every advisor turn failed.
+- **Plan creation clean-up:** if anything fails after the business row is created, that business is now deleted, so a half-made plan no longer appears in the owner's list. Each query still commits on its own; a single transaction would need the RLS extension to support interactive transactions.
+
 ## Deferred / known gaps
 - **S3 + KMS storage driver:** written when hosting is chosen; local encrypted storage only for now.
 - **Malware scanning of uploads:** not done. Files are never executed or served inline as HTML (they go out as `nosniff` with their detected type only), but add a scanner (e.g. ClamAV) before production.
@@ -122,4 +152,5 @@ The owner stressed that the generated deck must look **far more polished and pro
 - Q8. Tax returns and bank statements go to the Anthropic API for extraction. Does the SBDC need a data-processing agreement (zero data retention) before real client documents are uploaded?
 - Q9. Please open a Stage 5 Excel export in Microsoft Excel, change an input and confirm the statements recalculate. Our test evaluates the formulas with our own evaluator; an Excel or Numbers check from someone at the SBDC would close the loop.
 - Q10. Are the default payroll tax (10% of wages) and useful lives (7 years for equipment; build-out over the lease term) what SBDC counselors want proposed? They are always shown as defaults to confirm.
+- Q11. Voice input relies on the browser's speech recognition (Chrome sends audio to Google). Is that acceptable for SBDC clients, or should we transcribe on our own server (with a provider under a data-processing agreement)?
 - ~~Q1. Scoring scale~~: resolved, Met / Partial / Not met.

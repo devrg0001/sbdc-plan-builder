@@ -407,11 +407,11 @@ function NumField({ info, fieldKey, text, unit, disabled, wide, onChange, onConf
     <div className={cx("flex items-center justify-end gap-1.5", wide && "w-full")}>
       <span className="flex w-[54px] shrink-0 justify-end">
         {state === "proposed" && !disabled && (
-          <button type="button" onClick={onConfirm} title={info?.note ?? "A default or derived value. Confirm it or type your own."} className="rounded-full bg-accent-soft px-1.5 py-0.5 text-[10px] font-medium text-[#7a520c] hover:bg-[#f6e3bb]">
+          <button type="button" onClick={onConfirm} title={info?.note ?? "A default or derived value. Confirm it or type your own."} className="rounded-full bg-accent-soft px-1.5 py-0.5 text-[10px] font-medium text-accent-deep hover:bg-[#f6e3bb]">
             Confirm
           </button>
         )}
-        {state === "proposed" && disabled && <span title={info?.note ?? ""} className="text-[10px] font-medium text-[#7a520c]">default</span>}
+        {state === "proposed" && disabled && <span title={info?.note ?? ""} className="text-[10px] font-medium text-accent-deep">default</span>}
         {state === "document" && <span title="Read from an uploaded document" className="rounded-full bg-ok-soft px-1.5 py-0.5 text-[10px] font-medium text-ok">doc</span>}
       </span>
       <div className={cx("flex h-8 w-full min-w-0 items-center rounded-md border bg-surface px-2 focus-within:border-ink", state === "missing" ? "border-warn/60 bg-warn-soft/40" : state === "proposed" ? "border-accent/50" : "border-line")}>
@@ -439,7 +439,7 @@ function LabelInput({ value, disabled, onChange }: { value: string; disabled?: b
 
 function Select({ value, options, disabled, onChange }: { value: string; options: { value: string; label: string }[]; disabled?: boolean; onChange: (v: string) => void }) {
   return (
-    <select value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} className="h-8 w-full rounded-md border border-line bg-surface px-2 text-right text-sm disabled:border-transparent disabled:bg-transparent disabled:appearance-none">
+    <select value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} className="h-8 w-full rounded-md border border-line bg-surface px-2 text-sm disabled:border-transparent disabled:bg-transparent disabled:appearance-none">
       {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
     </select>
   );

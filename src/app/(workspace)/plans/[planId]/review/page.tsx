@@ -1,8 +1,8 @@
-import Link from "next/link";
+import { PlanNav } from "@/components/plan-nav";
 import { getSessionUser } from "@/lib/dal";
 import { prisma, withTenant } from "@/lib/db";
 import { loadReview } from "@/lib/review";
-import { Badge, Card, Disclaimer, PageHeader } from "@/components/ui";
+import { Stat, Badge, Card, Disclaimer, PageHeader } from "@/components/ui";
 import { CommentThread, ReviewDraft, ScoreControl, StatusButton } from "@/components/review/controls";
 import type { FactLite } from "@/lib/facts";
 
@@ -33,11 +33,11 @@ export default async function ReviewPage({ params }: PageProps<"/plans/[planId]/
   const placeholders = facts.filter((f) => f.status === "NEEDED" || f.status === "PROPOSED").length;
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto max-w-5xl px-6 py-8">
-        <Link href={owner ? `/plans/${planId}` : "/counselor"} className="text-sm text-muted hover:text-ink">{owner ? "← Back to the plan" : "← Back to clients"}</Link>
-        <div className="mt-3">
-          <PageHeader eyebrow={data.plan.businessName} title="Counselor review">
+    <div className="bg-grain min-h-0 flex-1 overflow-y-auto">
+      <div className="animate-rise mx-auto max-w-6xl px-6 py-8">
+        <PlanNav planId={planId} businessName={data.plan.businessName} owner={owner} />
+        <div>
+          <PageHeader title="Counselor review">
             <div className="flex items-center gap-2">
               <Badge tone={st.tone}>{st.label}</Badge>
               {owner && data.plan.status === "IN_PROGRESS" && <StatusButton planId={planId} status="SUBMITTED_FOR_REVIEW" label="Submit for review" />}
@@ -60,10 +60,7 @@ export default async function ReviewPage({ params }: PageProps<"/plans/[planId]/
             ["Items scored", `${scored.length} / ${allItems.length}`],
             ["Met · Partial · Not met", `${scored.filter((i) => i.score === "MET").length} · ${scored.filter((i) => i.score === "PARTIAL").length} · ${scored.filter((i) => i.score === "NOT_MET").length}`],
           ].map(([k, v]) => (
-            <Card key={k} className="px-4 py-3">
-              <p className="text-xs text-muted">{k}</p>
-              <p className="mt-0.5 text-lg font-semibold tabular-nums">{v}</p>
-            </Card>
+            <Stat key={k} label={String(k)} value={v} />
           ))}
         </div>
 

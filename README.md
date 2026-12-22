@@ -22,6 +22,22 @@ Small-business owners build a lender-ready business plan (or an investor profile
 | 8 | Investor track: 5-year model, deal terms, early-stage profile, PowerPoint pitch deck | ✅ done |
 | 9 | Counselor review (comments, rubric scoring, status), admin assignments and retention | ✅ done |
 | 10 | Unit tests and the Finestkind end-to-end run; deletion, retention purge, sign-in rate limits; Word/Excel/CSV/tax-return/QuickBooks uploads | ✅ done |
+| — | Quick start (type, talk or drop files; optional web lookup the owner checks) and voice input in the advisor chat | ✅ done |
+
+## Starting a plan
+
+**New plan** opens a quick start instead of a form:
+
+1. The owner gives the business name and **types or talks** (the mic uses the browser's own speech recognition, for as long as they like) about the business, and/or **drops in files** (an old plan, a one-pager, statements, a lease).
+2. If they leave **"Look the business up online"** ticked, the app searches the web for the business **name and town only**.
+3. A review screen shows the basics already filled in, each marked with where it came from, plus a list of details (address, phone, hours, products and so on). Each detail shows its source ("You told us", the file, or the web page with a link). The owner marks each one **Correct**, **Check later** or **Not right**, and can edit any of them. "This isn't my business" sets aside everything from the web.
+4. When the plan is created, "Correct" details are confirmed facts; web ones keep their page as a cited source. "Check later" details become suggestions in "Needs your input". "Not right" is dropped. Any files go to the plan's Documents for the usual read-and-confirm review. What the owner typed or said goes to the advisor when the workspace first opens, so it doesn't ask again.
+
+"Skip this and fill in a form" (and any setup without `ANTHROPIC_API_KEY`) gives the original form. The advisor chat also has a mic button, so owners can answer questions out loud.
+
+## Demo video
+
+`demo/plan-builder-demo.mp4` (1920×1080, about 2:40, no audio) is a captioned walkthrough: the landing page, sign-in, plans list, workspace, documents, financials, research and exports as an owner, then the counselor review and the admin page. `demo/poster.png` is a still from it. It was recorded from the local demo data with headless Chrome (puppeteer) and ffmpeg. No advisor messages were sent during recording.
 
 ## Requirements
 

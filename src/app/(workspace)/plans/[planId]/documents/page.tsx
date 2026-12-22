@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { PlanNav } from "@/components/plan-nav";
 import { getPlan, getSessionUser } from "@/lib/dal";
 import { withTenant } from "@/lib/db";
 import { listDocuments } from "@/lib/documents";
@@ -29,11 +29,11 @@ export default async function DocumentsPage({ params, searchParams }: PageProps<
   const busy = docs.some((d) => d.status === "PROCESSING" || d.status === "UPLOADED");
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto max-w-4xl px-6 py-8">
-        <Link href={`/plans/${planId}`} className="text-sm text-muted hover:text-ink">← Back to the plan</Link>
-        <div className="mt-3">
-          <PageHeader eyebrow={plan.business.name} title="Documents" />
+    <div className="bg-grain min-h-0 flex-1 overflow-y-auto">
+      <div className="animate-rise mx-auto max-w-6xl px-6 py-8">
+        <PlanNav planId={planId} businessName={plan.business.name} owner={owner} />
+        <div>
+          <PageHeader title="Documents" />
         </div>
         <p className="-mt-5 mb-6 max-w-2xl text-sm leading-6 text-ink-soft">
           Upload a lease, contractor or equipment quotes, a P&amp;L or Schedule C, a balance sheet, bank statements or résumés. We read the figures, check that the totals add up, and show you each one next to the page it came from. Nothing goes into your plan until you confirm it.

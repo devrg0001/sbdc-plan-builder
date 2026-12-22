@@ -55,7 +55,7 @@ export function CommentThread({ planId, sectionKey, comments }: { planId: string
 const SCORES = [
   { v: "MET", label: "Met", cls: "bg-ok text-white" },
   { v: "PARTIAL", label: "Partial", cls: "bg-warn-soft text-warn" },
-  { v: "NOT_MET", label: "Not met", cls: "bg-[#FBE3E3] text-[#A12B2B]" },
+  { v: "NOT_MET", label: "Not met", cls: "bg-danger-soft text-danger" },
 ] as const;
 
 export function ScoreControl({ planId, itemId, score, comment, canScore }: { planId: string; itemId: string; score: string | null; comment: string | null; canScore: boolean }) {

@@ -1,5 +1,5 @@
 import { requireRole, listOrgUsers, recentAudit, getOrg } from "@/lib/dal";
-import { Card, PageHeader, Badge } from "@/components/ui";
+import { Card, PageHeader, Badge, Stat } from "@/components/ui";
 import { withTenant } from "@/lib/db";
 import { listAssignments } from "@/lib/review";
 import { RetentionForm } from "@/components/admin/retention-form";
@@ -12,21 +12,27 @@ export default async function AdminPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Administration" title={org.name} />
+      <PageHeader eyebrow="Administration" title={org.name} description="Manage who counsels whom, user roles and how long client data is kept. Every document access is recorded in the audit log below." />
+      <div className="mb-10 grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Stat label="Clients" value={businesses.length} />
+        <Stat label="Counselors" value={counselors.length} />
+        <Stat label="Users" value={users.length} />
+        <Stat label="Retention" value={org.retentionDays ? `${org.retentionDays} days` : "Owner-controlled"} />
+      </div>
 
-      <h2 className="mb-3 text-sm font-semibold">Data retention</h2>
+      <h2 className="mb-3 text-base font-semibold tracking-tight">Data retention</h2>
       <Card className="mb-10 p-5">
         <p className="mb-3 text-sm text-ink-soft">A nightly job permanently deletes a client&apos;s business, plans, documents and exports once they have had no activity for this long. Owners can delete their own data at any time from their plans page.</p>
         <RetentionForm days={org.retentionDays} />
       </Card>
 
-      <h2 className="mb-3 text-sm font-semibold">Counselor assignments</h2>
+      <h2 className="mb-3 text-base font-semibold tracking-tight">Counselor assignments</h2>
       <Card className="mb-10 overflow-x-auto">
         {counselors.length === 0 ? (
           <p className="px-5 py-8 text-center text-sm text-muted">No counselors yet. Give someone the Counselor role below first.</p>
         ) : (
           <table className="w-full text-sm">
-            <thead className="border-b border-line bg-paper/60 text-left text-xs uppercase tracking-wider text-muted">
+            <thead className="border-b border-line bg-paper/60 text-left text-[11px] uppercase tracking-[0.1em] text-muted">
               <tr>
                 <th className="px-5 py-3 font-medium">Client</th>
                 {counselors.map((c) => <th key={c.id} className="px-3 py-3 text-center font-medium normal-case tracking-normal">{c.name ?? c.email}{c.role === "ADMIN" && <span className="block text-[10px] uppercase text-muted">admin</span>}</th>)}
@@ -64,10 +70,10 @@ export default async function AdminPage() {
         )}
       </Card>
 
-      <h2 className="mb-3 text-sm font-semibold">Users</h2>
+      <h2 className="mb-3 text-base font-semibold tracking-tight">Users</h2>
       <Card className="mb-10 overflow-hidden">
         <table className="w-full text-sm">
-          <thead className="border-b border-line bg-paper/60 text-left text-xs uppercase tracking-wider text-muted">
+          <thead className="border-b border-line bg-paper/60 text-left text-[11px] uppercase tracking-[0.1em] text-muted">
             <tr><th className="px-5 py-3 font-medium">Name</th><th className="px-5 py-3 font-medium">Email</th><th className="px-5 py-3 font-medium">Role</th></tr>
           </thead>
           <tbody>
@@ -96,10 +102,10 @@ export default async function AdminPage() {
         </table>
       </Card>
 
-      <h2 className="mb-3 text-sm font-semibold">Recent audit log</h2>
+      <h2 className="mb-3 text-base font-semibold tracking-tight">Recent audit log</h2>
       <Card className="overflow-hidden">
         <table className="w-full text-sm">
-          <thead className="border-b border-line bg-paper/60 text-left text-xs uppercase tracking-wider text-muted">
+          <thead className="border-b border-line bg-paper/60 text-left text-[11px] uppercase tracking-[0.1em] text-muted">
             <tr><th className="px-5 py-3 font-medium">When</th><th className="px-5 py-3 font-medium">Who</th><th className="px-5 py-3 font-medium">Action</th><th className="px-5 py-3 font-medium">Target</th></tr>
           </thead>
           <tbody>

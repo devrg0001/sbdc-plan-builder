@@ -78,7 +78,9 @@ export const TOOL_DEFS: ToolDef[] = [
   {
     name: "save_people",
     description: "Save owners, managers, employees (current or planned hires) and advisors (attorney, accountant, banker…) exactly as the owner described them. Saving the same kind+name again updates that person.",
-    strict: true,
+    // Not strict: with it, the combined tool grammar exceeds the API's size limit (400 "compiled
+    // grammar is too large"). The input is still checked with zod (S.save_people below).
+    strict: false,
     input_schema: {
       type: "object",
       additionalProperties: false,

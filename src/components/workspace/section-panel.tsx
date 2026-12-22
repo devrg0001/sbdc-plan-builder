@@ -15,11 +15,11 @@ export function SectionPanel({ planId, section, facts, citations, readOnly }: { 
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex shrink-0 gap-1 border-b border-line px-4 pt-3">
+      <div className="flex h-12 shrink-0 items-end gap-1 border-b border-line px-4">
         {([["draft", "Draft"], ["input", "Needs your input"]] as const).map(([k, l]) => (
-          <button key={k} onClick={() => setTab(k)} className={cx("-mb-px border-b-2 px-3 pb-2.5 text-sm font-medium", tab === k ? "border-ink text-ink" : "border-transparent text-muted hover:text-ink")}>
+          <button key={k} onClick={() => setTab(k)} className={cx("-mb-px border-b-2 px-3 pb-2.5 text-sm font-medium", tab === k ? "border-accent text-ink" : "border-transparent text-muted hover:text-ink")}>
             {l}
-            {k === "input" && open.length > 0 && <span className="ml-1.5 rounded-full bg-warn-soft px-1.5 py-0.5 text-[11px] text-warn">{open.length}</span>}
+            {k === "input" && open.length > 0 && <span className="tabular ml-1.5 rounded-full bg-accent px-1.5 py-0.5 text-[10px] font-semibold text-white">{open.length}</span>}
           </button>
         ))}
       </div>
@@ -38,24 +38,29 @@ function DraftTab({ planId, section, facts, citations, readOnly }: { planId: str
   const required = section.items.filter((i) => !i.optional && !i.automatic);
 
   return (
-    <div className="px-6 py-5">
-      <div className="mb-4 flex items-start justify-between gap-3">
+    <div className="bg-paper/60 min-h-full px-6 py-6">
+      <div className="mb-5 flex items-start justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold tracking-tight">{section.title}</h2>
-          <p className="text-xs text-muted">
+          <h2 className="font-display text-[26px] font-medium leading-tight">{section.title}</h2>
+          <p className="mt-1 text-xs text-muted">
             {section.approved ? "Approved by you" : section.markdown ? `Draft${section.draftSource === "owner" ? " · edited by you" : ""}` : "No draft yet"}
           </p>
         </div>
         {!readOnly && section.markdown && !editing && (
           <div className="flex shrink-0 gap-2">
             <Button variant="secondary" className="h-8 px-3 text-xs" onClick={() => { setText(section.markdown ?? ""); setEditing(true); setMsg(null); }}>Edit</Button>
-            <Button className="h-8 px-3 text-xs" disabled={pending || section.approved} onClick={() => start(async () => {
+            {section.approved ? (
+              <span className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-ok-soft px-3 text-xs font-medium text-ok">
+                <svg viewBox="0 0 12 12" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="m2.5 6.5 2.5 2 4.5-5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                Approved
+              </span>
+            ) : <Button className="h-8 px-3 text-xs" disabled={pending} onClick={() => start(async () => {
               const r = await approve(planId, section.key);
               if (r.error) setMsg({ tone: "warn", lines: [r.error] });
               else setMsg(r.pending.length ? { tone: "warn", lines: [`${r.confirmed.length} item(s) confirmed.`, ...r.pending.map((p) => `“${p.item}”: ${p.reason}`)] } : { tone: "ok", lines: [`Approved. ${r.confirmed.length} rubric item(s) confirmed.`] });
             })}>
-              {section.approved ? "Approved" : "Approve section"}
-            </Button>
+              Approve section
+            </Button>}
           </div>
         )}
       </div>
@@ -81,7 +86,7 @@ function DraftTab({ planId, section, facts, citations, readOnly }: { planId: str
           </div>
         </div>
       ) : section.markdown ? (
-        <article className="rounded-xl border border-line bg-surface px-6 py-5 shadow-[0_1px_0_rgba(19,35,58,0.04)]">
+        <article className="rounded-2xl border border-line bg-surface px-7 py-6 shadow-[var(--shadow-card)]">
           <DraftView markdown={section.markdown} facts={facts} citations={citations} />
         </article>
       ) : (
@@ -98,19 +103,24 @@ function DraftTab({ planId, section, facts, citations, readOnly }: { planId: str
         </p>
       )}
 
-      <h3 className="mb-2 mt-7 text-xs font-medium uppercase tracking-[0.12em] text-muted">Rubric checklist · {required.filter((i) => i.status === "CONFIRMED").length}/{required.length} confirmed</h3>
-      <ul className="space-y-1.5">
-        {section.items.map((it) => (
-          <li key={it.key} className="flex items-start gap-2.5 text-sm">
-            <span className="mt-1.5"><StatusDot status={it.status} /></span>
-            <span className={cx("leading-6", it.status === "MISSING" ? "text-ink-soft" : "text-ink")}>
-              {it.text}
-              {it.automatic && <span className="ml-1.5 text-xs text-muted">(added automatically at export)</span>}
-              {it.naReason && <span className="block text-xs text-muted">Not applicable: {it.naReason}</span>}
-            </span>
-          </li>
-        ))}
-      </ul>
+      <div className="mt-7 rounded-2xl border border-line bg-surface p-4 shadow-[var(--shadow-card)]">
+        <div className="mb-3 flex items-center justify-between">
+          <h3 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Rubric checklist</h3>
+          <span className="tabular text-xs font-medium text-ink-soft">{required.filter((i) => i.status === "CONFIRMED").length}/{required.length} confirmed</span>
+        </div>
+        <ul className="divide-y divide-line-soft">
+          {section.items.map((it) => (
+            <li key={it.key} className="flex items-start gap-3 py-2 text-sm">
+              <span className="mt-1.5"><StatusDot status={it.status} /></span>
+              <span className={cx("leading-6", it.status === "MISSING" ? "text-ink-soft" : "text-ink")}>
+                {it.text}
+                {it.automatic && <span className="ml-1.5 text-xs text-muted">(added automatically at export)</span>}
+                {it.naReason && <span className="block text-xs text-muted">Not applicable: {it.naReason}</span>}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
     </div>
   );
 }
@@ -146,7 +156,7 @@ function FactRow({ planId, fact, readOnly }: { planId: string; fact: WsFact; rea
   const save = () => start(async () => { const r = await answer(planId, fact.id, value); if (r.error) setErr(r.error); });
 
   return (
-    <div className="rounded-lg border border-line bg-surface p-3">
+    <div className="rounded-xl border border-line bg-surface p-4 shadow-[var(--shadow-card)]">
       <p className="text-sm font-medium first-letter:uppercase">{fact.label}{fact.unit && fact.unit !== "USD" ? <span className="font-normal text-muted"> ({fact.unit})</span> : null}</p>
       {fact.prompt && <p className="mt-0.5 text-sm text-ink-soft">{fact.prompt}</p>}
       {fact.status === "PROPOSED" && !editing && (

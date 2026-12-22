@@ -169,7 +169,7 @@ export function ReviewScreen(p: Props) {
                         </label>
                       )}
                       {r.current && (
-                        <p className="mt-1.5 rounded bg-accent-soft px-2 py-1 text-xs text-[#7a520c]">
+                        <p className="mt-1.5 rounded bg-accent-soft px-2 py-1 text-xs text-accent-deep">
                           Your plan currently says {formatFactValue({ value: r.current.value, unit: r.unit })}
                           {r.current.status === "CONFIRMED" ? " (you confirmed it)" : ""}. Confirming replaces it with the document&apos;s figure.
                         </p>

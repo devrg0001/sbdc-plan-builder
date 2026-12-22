@@ -202,6 +202,9 @@ model Plan {
   status       PlanStatus @default(IN_PROGRESS)
   /// Section the owner was last working on, for resume.
   currentSectionKey String?
+  /// The owner's own description from the quick start (typed or dictated), masked. The advisor
+  /// reads it when the workspace first opens so it doesn't re-ask what the owner already said.
+  intro        String?
   lastActivityAt DateTime @default(now())
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt

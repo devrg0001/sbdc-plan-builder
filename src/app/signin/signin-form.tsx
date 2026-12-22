@@ -16,10 +16,10 @@ export function SignInForm() {
         required
         autoComplete="email"
         placeholder="you@yourbusiness.com"
-        className="h-11 w-full rounded-lg border border-line bg-surface px-3 text-sm outline-none placeholder:text-missing focus:border-ink focus:ring-2 focus:ring-ink/10"
+        className="h-12 w-full rounded-xl border border-line bg-surface px-4 text-[15px] shadow-[0_1px_2px_rgba(19,35,58,0.04)] placeholder:text-missing"
       />
       {state?.error && <p className="text-sm text-warn">{state.error}</p>}
-      <Button type="submit" disabled={pending} className="w-full">
+      <Button type="submit" disabled={pending} className="h-12 w-full rounded-xl text-[15px]">
         {pending ? "Sending link…" : "Email me a sign-in link"}
       </Button>
     </form>
